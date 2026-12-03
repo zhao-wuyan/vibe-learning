@@ -5,7 +5,7 @@
 | 文件 | 谁写 | 内容 |
 |---|---|---|
 | `profile.json` | 学习者（可选） | `{"learner": "学习者是谁、喜欢怎么学"}`，新开的项目都带上这段；没有就用默认的 |
-| `settings.json` | 学习者（可选） | `{"readAnywhere": true}`：页面上的 AI 能读这台电脑上所有的文件。不写的话，只读得到项目自己的文件夹和 `sources` 里写的路径 |
+| `settings.json` | 学习者（可选） | 可选配置：`{"readAnywhere": true}`（让页面上的 AI 读整台电脑文件）、`{"host": "0.0.0.0", "trustedHosts": ["100.64.0.0/10", "*.ts.net"]}`（配置虚拟局域网监听地址与可信 CIDR/IP/域名）、`{"autoTrustEasyTier": false}`（关闭 EasyTier 虚拟网卡自动检测与信任，默认开启） |
 | `server.log` | 服务 | 日志 |
 | `<slug>/topic.json` | 首页开项目时服务写，后台开题再补全 | 项目名、学习者、资料在哪、底稿、起步问题 |
 | `<slug>/data/qa/<id>.json` | 页面写 | 一次问答 |

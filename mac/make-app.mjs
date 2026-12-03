@@ -16,7 +16,15 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.dirname(HERE);
 const NAME = 'Vibe Learning';
 const ID = 'local.visual-learning';
-const ENV = ['VIBE_LEARNING_HOME', 'VIBE_LEARNING_PORT', 'VISUAL_LEARNING_HOME', 'VISUAL_LEARNING_PORT'];
+const ENV = [
+  'VIBE_LEARNING_HOME',
+  'VIBE_LEARNING_HOST',
+  'VIBE_LEARNING_PORT',
+  'VIBE_LEARNING_TRUSTED_HOSTS',
+  'VIBE_LEARNING_AUTO_EASYTIER',
+  'VISUAL_LEARNING_HOME',
+  'VISUAL_LEARNING_PORT',
+];
 
 if (process.platform !== 'darwin') {
   console.error('只能在 Mac 上用。');

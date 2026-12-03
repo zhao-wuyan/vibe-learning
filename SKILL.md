@@ -17,13 +17,13 @@ description: 打开 Vibe Learning：一个在本机网页里学东西的小程�
 open -a "Vibe Learning"
 ```
 
-- **Windows**：
+- **Windows / Linux**：
 
-```powershell
+```bash
 node "$VL/serve.mjs"
 ```
 
-它会在后台开好本机服务（`http://127.0.0.1:4178`），再在浏览器里打开首页。找不到应用或快捷方式时，运行 `node "$VL/setup.mjs"` 重新生成图标、打开首页（没有 `node` 命令，Mac 用 `~/.vibe-learning/_node/bin/node`，Windows 用 `~/.vibe-learning/_node/node.exe`）。
+它会在后台开好本机服务（默认 `http://127.0.0.1:4178`，如果本机运行了 EasyTier 会同时在 EasyTier 虚拟 IP 上监听并自动信任对应网段），有桌面时再在浏览器里打开首页；无桌面 Linux 会直接打印访问地址。找不到应用或快捷方式时，运行 `node "$VL/setup.mjs"` 重新生成图标并拉起服务（没有 `node` 命令，Mac/Linux 用 `~/.vibe-learning/_node/bin/node`，Windows 用 `~/.vibe-learning/_node/node.exe`）。
 
 打开以后，用一两句话告诉他首页在浏览器里开好了。他是第一次用、或者问怎么用，照下面「怎么用」讲给他。
 
@@ -54,7 +54,7 @@ curl -s --noproxy '*' -X POST -H 'Content-Type: application/json' -H 'Origin: ht
 
 ## 更新
 
-- **Mac**：`bash "$VL/install.sh"`
+- **Mac / Linux**：`bash "$VL/install.sh"`
 - **Windows（PowerShell）**：`powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$VL/install.ps1"`
 
 会下载最新版、重新做图标、重启服务，学习记录不动。跑完把最后那段「装好了」的话照着告诉他。
@@ -76,6 +76,7 @@ curl -s --noproxy '*' -X POST -H 'Content-Type: application/json' -H 'Origin: ht
 先 `node "$VL/serve.mjs" stop`，再删掉快捷方式和程序：
 - **Mac**：删掉「应用程序」里的 `Vibe Learning.app`、桌面上的「Vibe Learning」快捷方式和 `$VL` 这个文件夹。
 - **Windows**：删掉桌面和开始菜单里的 `Vibe Learning.lnk`、`%LOCALAPPDATA%\Vibe Learning` 和 `$VL` 这个文件夹。
+- **Linux**：删掉 `~/.local/share/applications/vibe-learning.desktop`、`~/Desktop/Vibe Learning.desktop`、`~/.local/share/vibe-learning` 和 `$VL` 这个文件夹。
 
 学习记录在 `~/.vibe-learning/`，要不要删问他。
 

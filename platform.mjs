@@ -1,15 +1,319 @@
-// 系统差异集中在这里：找 Claude Code、处理隔离参数与连接环境、打开浏览器、找 Chrome/Edge、清理子进程和文件锁。
+// 系统差异与网络访问边界集中在这里：
+//   1. 找 Claude Code、处理隔离参数与连接环境
+//   2. 打开浏览器、找 Chrome/Edge、清理子进程和文件锁
+//   3. 监听地址、IPv4/IPv6 CIDR 与可信虚拟局域网（Host / Origin / 来源 IP）校验
 // 提示词始终走 stdin，不经 cmd.exe 或 shell 拼接参数。
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 
 const IS_WIN = process.platform === 'win32';
+const IS_LINUX = process.platform === 'linux';
 
 export function powershellExe() {
   return path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 }
+
+export function hasLinuxDesktop(env = process.env) {
+  return Boolean(env.DISPLAY || env.WAYLAND_DISPLAY);
+}
+
+export function formatHostForUrl(host) {
+  const h = String(host || '127.0.0.1').replace(/^\[|\]$/g, '');
+  return h.includes(':') ? `[${h}]` : h;
+}
+
+// ---------- 可信虚拟局域网校验 ----------
+
+export function normalizeIp(raw) {
+  if (!raw) return '';
+  let s = String(raw).trim().replace(/^\[|\]$/g, '');
+  const zone = s.indexOf('%');
+  if (zone >= 0) s = s.slice(0, zone);
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(s);
+  if (mapped && net.isIPv4(mapped[1])) return mapped[1];
+  return s.toLowerCase();
+}
+
+function ipv4ToInt(ip) {
+  if (!net.isIPv4(ip)) return null;
+  const parts = ip.split('.').map(Number);
+  return (((parts[0] << 24) >>> 0) + (parts[1] << 16) + (parts[2] << 8) + parts[3]) >>> 0;
+}
+
+function ipv6ToBigInt(ip) {
+  if (!net.isIPv6(ip)) return null;
+  // 展开末尾 IPv4 混合写法（如 ::ffff:10.0.0.1 或 fe80::10.0.0.1）
+  let s = ip.toLowerCase();
+  const lastColon = s.lastIndexOf(':');
+  if (lastColon >= 0 && s.slice(lastColon + 1).includes('.')) {
+    const v4 = ipv4ToInt(s.slice(lastColon + 1));
+    if (v4 === null) return null;
+    s = s.slice(0, lastColon + 1) + ((v4 >>> 16).toString(16)) + ':' + ((v4 & 0xffff).toString(16));
+  }
+  const halves = s.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - left.length - right.length;
+  if (halves.length === 2 ? missing < 0 : missing !== 0) return null;
+  const groups = [...left, ...Array(missing).fill('0'), ...right];
+  let out = 0n;
+  for (const g of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+    out = (out << 16n) | BigInt(parseInt(g, 16));
+  }
+  return out;
+}
+
+export function parseCidr(spec) {
+  const s = String(spec || '').trim();
+  const slash = s.indexOf('/');
+  if (slash < 0) return null;
+  const ip = normalizeIp(s.slice(0, slash));
+  const prefixStr = s.slice(slash + 1);
+  if (!/^\d+$/.test(prefixStr)) return null;
+  const prefix = Number(prefixStr);
+  if (net.isIPv4(ip)) {
+    if (prefix < 0 || prefix > 32) return null;
+    const base = ipv4ToInt(ip);
+    const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+    return { family: 4, base: (base & mask) >>> 0, mask, prefix };
+  }
+  if (net.isIPv6(ip)) {
+    if (prefix < 0 || prefix > 128) return null;
+    const base = ipv6ToBigInt(ip);
+    const shift = BigInt(128 - prefix);
+    const mask = prefix === 0 ? 0n : (((1n << 128n) - 1n) >> shift) << shift;
+    return { family: 6, base: base & mask, mask, prefix };
+  }
+  return null;
+}
+
+export function ipMatchesCidr(rawIp, cidr) {
+  const ip = normalizeIp(rawIp);
+  if (!cidr || !ip) return false;
+  if (cidr.family === 4) {
+    const v = ipv4ToInt(ip);
+    return v !== null && ((v & cidr.mask) >>> 0) === cidr.base;
+  }
+  const v = ipv6ToBigInt(ip);
+  return v !== null && (v & cidr.mask) === cidr.base;
+}
+
+const LOOPBACK_CIDRS = ['127.0.0.0/8', '::1/128'].map(parseCidr);
+// 常见私网与虚拟局域网段：RFC1918、CGNAT/Tailscale（100.64.0.0/10）、链路本地、IPv6 ULA（fc00::/7）
+const LINK_LOCAL_CIDRS = ['169.254.0.0/16', 'fe80::/10'].map(parseCidr);
+const PRIVATE_VLAN_CIDRS = [
+  '127.0.0.0/8',
+  '10.0.0.0/8',
+  '172.16.0.0/12',
+  '192.168.0.0/16',
+  '100.64.0.0/10',
+  '169.254.0.0/16',
+  '::1/128',
+  'fc00::/7',
+  'fe80::/10',
+].map(parseCidr);
+
+export function isLoopbackIp(rawIp) {
+  return LOOPBACK_CIDRS.some((c) => ipMatchesCidr(rawIp, c));
+}
+
+export function isLinkLocalIp(rawIp) {
+  return LINK_LOCAL_CIDRS.some((c) => ipMatchesCidr(rawIp, c));
+}
+
+export function isPrivateOrVlanIp(rawIp) {
+  return PRIVATE_VLAN_CIDRS.some((c) => ipMatchesCidr(rawIp, c));
+}
+
+function intToIpv4(n) {
+  return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+}
+
+function bigIntToIpv6(n) {
+  const parts = [];
+  for (let i = 7; i >= 0; i--) parts.push(((n >> BigInt(i * 16)) & 0xffffn).toString(16));
+  return parts.join(':');
+}
+
+export function networkCidr(rawCidr) {
+  const parsed = parseCidr(rawCidr);
+  if (!parsed) return null;
+  const baseStr = parsed.family === 4 ? intToIpv4(parsed.base) : bigIntToIpv6(parsed.base);
+  return `${baseStr}/${parsed.prefix}`;
+}
+
+const EASYTIER_IFACE_RE = /(?:easytier|^et_|^et\d+$)/i;
+let easyTierCache = { at: 0, value: null };
+
+// 自动识别本机 EasyTier 虚拟网卡（如 Windows/Linux 的 et_5_dtjz、et0、easytier0）及其网段；
+// Linux/Mac 若使用默认 tun0，且已安装 easytier-cli，再补读一次 `easytier-cli node`。
+// 显式传入 interfaces 时跳过缓存和 CLI，供单元测试使用。
+export function detectEasyTier(interfaces, { useCli = true } = {}) {
+  if (!interfaces && easyTierCache.value && Date.now() - easyTierCache.at < 5000) {
+    return easyTierCache.value;
+  }
+  const ifaces = interfaces || os.networkInterfaces();
+  const entries = [];
+  const seenIp = new Set();
+  const seenCidr = new Set();
+
+  const addEntry = (iface, ipRaw, cidrRaw) => {
+    const ip = normalizeIp(ipRaw);
+    if (!ip || !net.isIP(ip) || isLoopbackIp(ip) || isLinkLocalIp(ip)) return;
+    const netCidr = networkCidr(cidrRaw) || (net.isIPv4(ip) ? `${ip}/32` : `${ip}/128`);
+    if (!seenIp.has(ip)) {
+      seenIp.add(ip);
+      entries.push({ iface, ip, cidr: netCidr });
+    }
+    seenCidr.add(netCidr);
+  };
+
+  for (const [name, list] of Object.entries(ifaces || {})) {
+    if (!EASYTIER_IFACE_RE.test(name) || !Array.isArray(list)) continue;
+    for (const info of list) {
+      if (!info || info.internal) continue;
+      addEntry(name, info.address, info.cidr);
+    }
+  }
+
+  // Linux/Mac 上 EasyTier 可能用默认 tun0/utunX，未命中网卡名时尝试读取本机 easytier-cli node
+  if (!interfaces && useCli && !IS_WIN && !entries.length) {
+    try {
+      const out = execFileSync('easytier-cli', ['node'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 1000 });
+      const m = /Virtual\s+IP\s*[│|:]\s*([0-9a-fA-F.:]+)(?:\/(\d+))?/i.exec(out);
+      if (m) addEntry('easytier-cli', m[1], m[2] ? `${m[1]}/${m[2]}` : '');
+    } catch { /* 未装 easytier-cli 或未运行 */ }
+  }
+
+  const result = {
+    entries,
+    ips: entries.map((e) => e.ip),
+    cidrs: [...seenCidr],
+  };
+  if (!interfaces) easyTierCache = { at: Date.now(), value: result };
+  return result;
+}
+
+function splitHostPort(raw) {
+  const s = String(raw || '').trim();
+  if (!s || /[\s/@\\]/.test(s)) return null;
+  if (s.startsWith('[')) {
+    const end = s.indexOf(']');
+    if (end < 0) return null;
+    const hostname = normalizeIp(s.slice(1, end));
+    const rest = s.slice(end + 1);
+    if (!rest) return { hostname, port: '' };
+    if (!/^:\d+$/.test(rest)) return null;
+    return { hostname, port: rest.slice(1) };
+  }
+  if (net.isIPv6(s)) return { hostname: normalizeIp(s), port: '' };
+  const idx = s.lastIndexOf(':');
+  if (idx >= 0 && !s.slice(0, idx).includes(':')) {
+    const port = s.slice(idx + 1);
+    if (!/^\d+$/.test(port)) return null;
+    return { hostname: normalizeIp(s.slice(0, idx)), port };
+  }
+  return { hostname: normalizeIp(s), port: '' };
+}
+
+export function parseTrustedList(raw) {
+  if (Array.isArray(raw)) return raw.map((x) => String(x || '').trim()).filter(Boolean);
+  if (typeof raw === 'string') return raw.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
+  return [];
+}
+
+function compileTrustedRules(entries, bindHost) {
+  const rawList = [...parseTrustedList(entries)];
+  const bh = normalizeIp(bindHost);
+  if (bh && bh !== '0.0.0.0' && bh !== '::' && bh !== 'localhost' && !isLoopbackIp(bh)) {
+    rawList.push(bh);
+  }
+  const rules = [];
+  for (const item of rawList) {
+    if (item.includes('/')) {
+      const cidr = parseCidr(item);
+      if (cidr) rules.push({ kind: 'cidr', cidr, port: '' });
+      continue;
+    }
+    const hp = splitHostPort(item);
+    if (!hp || !hp.hostname) continue;
+    if (hp.hostname.startsWith('*.') && hp.hostname.length > 2) {
+      rules.push({ kind: 'wildcard', suffix: hp.hostname.slice(1), port: hp.port });
+    } else if (net.isIP(hp.hostname)) {
+      rules.push({ kind: 'ip', ip: hp.hostname, port: hp.port });
+    } else {
+      rules.push({ kind: 'host', host: hp.hostname, port: hp.port });
+    }
+  }
+  return rules;
+}
+
+function hostMatchesRule(hostname, port, rule, serverPort, allowDefaultHttpPort) {
+  const portOk = rule.port
+    ? port === rule.port
+    : port === String(serverPort) || (allowDefaultHttpPort && (port === '' || port === '80' || port === '443'));
+  if (!portOk) return false;
+  if (rule.kind === 'cidr') return ipMatchesCidr(hostname, rule.cidr);
+  if (rule.kind === 'ip') return hostname === rule.ip;
+  if (rule.kind === 'host') return hostname === rule.host;
+  if (rule.kind === 'wildcard') return hostname.length > rule.suffix.length && hostname.endsWith(rule.suffix);
+  return false;
+}
+
+function isLoopbackHost(hostname) {
+  return hostname === 'localhost' || isLoopbackIp(hostname);
+}
+
+// 统一校验一次 HTTP 请求的来源 IP、Host 头与（非 GET 时的）Origin 头。
+// 返回 null 表示放行，否则返回错误码（'remote' | 'host' | 'origin'）。
+export function checkRequestAccess({ remoteAddress, hostHeader, originHeader, method, port, bindHost = '127.0.0.1', trustedHosts = [] }) {
+  const rules = compileTrustedRules(trustedHosts, bindHost);
+  const remoteIp = normalizeIp(remoteAddress);
+  const hasCidrRule = rules.some((r) => r.kind === 'cidr');
+  const hasAnyTrust = rules.length > 0;
+
+  // 1. 来源 TCP IP 校验：默认只允许本机回环；配置了 CIDR 时严格限定在回环或指定网段内；
+  //    仅配置具体 IP/域名时，只放行回环、显式 IP 或私网/虚拟局域网段（挡住公网来源）。
+  if (remoteIp && !isLoopbackIp(remoteIp)) {
+    if (!hasAnyTrust) return 'remote';
+    const explicitMatch = rules.some((r) =>
+      (r.kind === 'cidr' && ipMatchesCidr(remoteIp, r.cidr)) || (r.kind === 'ip' && remoteIp === r.ip),
+    );
+    if (hasCidrRule) {
+      if (!explicitMatch) return 'remote';
+    } else if (!explicitMatch && !isPrivateOrVlanIp(remoteIp)) {
+      return 'remote';
+    }
+  }
+
+  // 2. Host 头校验：防 DNS 重绑定
+  const hp = splitHostPort(hostHeader);
+  if (!hp || !hp.hostname) return 'host';
+  const hostAllowed = (isLoopbackHost(hp.hostname) && hp.port === String(port))
+    || rules.some((r) => hostMatchesRule(hp.hostname, hp.port, r, port, true));
+  if (!hostAllowed) return 'host';
+
+  // 3. 非 GET 请求校验 Origin：防跨站伪造请求
+  if (method !== 'GET') {
+    if (!originHeader) return 'origin';
+    let u;
+    try { u = new URL(originHeader); } catch { return 'origin'; }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return 'origin';
+    const oh = normalizeIp(u.hostname);
+    const op = u.port || (u.protocol === 'https:' ? '443' : '80');
+    const originAllowed = (u.protocol === 'http:' && isLoopbackHost(oh) && op === String(port))
+      || rules.some((r) => hostMatchesRule(oh, op, r, port, true));
+    if (!originAllowed) return 'origin';
+  }
+  return null;
+}
+
+// ---------- Claude Code 发现与隔离 ----------
 
 function pathEntries(env) {
   const key = IS_WIN ? Object.keys(env).find((k) => k.toLowerCase() === 'path') : 'PATH';
@@ -63,6 +367,7 @@ export function claudeCommand(env = process.env) {
           path.join(os.homedir(), '.claude', 'local', 'claude'),
           '/opt/homebrew/bin/claude',
           '/usr/local/bin/claude',
+          '/usr/bin/claude',
         ];
 
   const seen = new Set();
@@ -161,12 +466,20 @@ export function claudeIsolationArgs(env = process.env) {
   return args;
 }
 
-export function openBrowser(url) {
+// ---------- 浏览器、子进程与文件移动 ----------
+
+export function openBrowser(url, extraAllowedHosts = []) {
   if (process.env.VIBE_LEARNING_NO_OPEN) return;
+  if (IS_LINUX && !hasLinuxDesktop()) {
+    console.log('当前没有图形桌面，请在浏览器里打开：' + url);
+    return;
+  }
   if (IS_WIN) {
-    // 只打开本机学习页；用 EncodedCommand 避开 cmd 对 &、% 等字符的展开
+    // 只打开本机或配置好的学习页地址；用 EncodedCommand 避开 cmd 对 &、% 等字符的展开
     const u = new URL(url);
-    if (u.protocol !== 'http:' || (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost')) {
+    const host = normalizeIp(u.hostname);
+    const extra = new Set(extraAllowedHosts.map((h) => normalizeIp(h)).filter(Boolean));
+    if (u.protocol !== 'http:' || (!isLoopbackHost(host) && !extra.has(host))) {
       throw new Error('只打开本机学习页');
     }
     const psCmd = `Start-Process -FilePath '${url.replaceAll("'", "''")}'`;
@@ -194,7 +507,11 @@ export function findBrowser() {
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/Applications/Chromium.app/Contents/MacOS/Chromium',
     '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
     '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/snap/bin/chromium',
+    '/usr/bin/microsoft-edge',
   ].filter(Boolean).find((f) => fs.existsSync(f));
 }
 

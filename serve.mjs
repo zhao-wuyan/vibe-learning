@@ -16,15 +16,28 @@ import os from 'node:os';
 import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { openBrowser, spawnClaude, claudeIsolationArgs, claudeEnvironment, killProcessTree, moveSync } from './platform.mjs';
+import {
+  openBrowser,
+  spawnClaude,
+  claudeIsolationArgs,
+  claudeEnvironment,
+  killProcessTree,
+  moveSync,
+  checkRequestAccess,
+  detectEasyTier,
+  formatHostForUrl,
+  parseTrustedList,
+} from './platform.mjs';
 import { HERE, SLUG, embed, renderTopic, codeRev, listTopics, listModels } from './render.mjs';
 
-// 数据目录和端口：环境变量 VIBE_LEARNING_HOME、VIBE_LEARNING_PORT 可以换（VISUAL_LEARNING_* 是旧名字，也认）
+// 数据目录、监听地址和端口：环境变量 VIBE_LEARNING_HOME、VIBE_LEARNING_HOST、VIBE_LEARNING_PORT 可以换（VISUAL_LEARNING_* 是旧名字，也认）
 const ROOT = process.env.VIBE_LEARNING_HOME || process.env.VISUAL_LEARNING_HOME || path.join(os.homedir(), '.vibe-learning');
 const PORT = Number(process.env.VIBE_LEARNING_PORT || process.env.VISUAL_LEARNING_PORT) || 4178;
-const HOST = '127.0.0.1';
-const BASE = `http://${HOST}:${PORT}`;
-const ALLOWED_HOSTS = [`${HOST}:${PORT}`, `localhost:${PORT}`];
+const INITIAL_SETTINGS = readJson(path.join(ROOT, 'settings.json'));
+const EXPLICIT_HOST = String(process.env.VIBE_LEARNING_HOST || INITIAL_SETTINGS?.host || '').trim();
+const HOST = EXPLICIT_HOST || '127.0.0.1';
+const LOCAL_HOST = HOST === '0.0.0.0' || HOST === '::' ? '127.0.0.1' : HOST;
+const BASE = `http://${formatHostForUrl(LOCAL_HOST)}:${PORT}`;
 const LOG_FILE = path.join(ROOT, 'server.log');
 const SELF = fileURLToPath(import.meta.url);
 const APP = 'vibe-learning';
@@ -41,7 +54,7 @@ const MAX_FILE = 512 * 1024;
 const DEFAULT_LEARNER = '没有特别说明。当他从零学起：讲真概念、真术语，每个术语紧跟一句大白话；图上的字写成完整的话，不用暗号式的缩写。';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let activeServer;
+const activeServers = [];
 let tmpSeq = 0;
 const cmd = process.argv[2] ?? '';
 if (cmd === 'run') serve();
@@ -90,8 +103,15 @@ async function open(slug) {
     }
   }
   const url = BASE + '/' + (slug ? slug + '/' : '');
-  openBrowser(url);
+  openBrowser(url, [LOCAL_HOST]);
   console.log(`Vibe Learning：${url}`);
+  if (autoTrustEasyTier()) {
+    const et = detectEasyTier();
+    for (const e of et.entries) {
+      const etUrl = `http://${formatHostForUrl(e.ip)}:${PORT}/${slug ? slug + '/' : ''}`;
+      console.log(`EasyTier（${e.iface}）：${etUrl}（自动可信 ${e.cidr}）`);
+    }
+  }
 }
 
 async function stop(quiet) {
@@ -116,29 +136,77 @@ async function stop(quiet) {
   if (!quiet) console.log('服务已关闭。');
 }
 
-// ---------- 服务 ----------
-function serve() {
-  const server = http.createServer((req, res) => {
+function autoTrustEasyTier() {
+  const envVal = String(process.env.VIBE_LEARNING_AUTO_EASYTIER ?? '').trim().toLowerCase();
+  if (envVal === '0' || envVal === 'false' || envVal === 'off') return false;
+  if (envVal === '1' || envVal === 'true' || envVal === 'on') return true;
+  return settings().autoTrustEasyTier !== false;
+}
+
+function makeServer() {
+  return http.createServer((req, res) => {
     handle(req, res).catch((e) => {
       console.error(new Date().toISOString(), e);
       if (!res.headersSent) json(res, 500, { error: 'server' });
       else res.end();
     });
   });
-  activeServer = server;
+}
+
+// ---------- 服务 ----------
+function serve() {
+  const server = makeServer();
+  activeServers.push(server);
   server.on('error', (e) => {
     console.error(e.code === 'EADDRINUSE' ? `端口 ${PORT} 被占用了` : e);
     process.exit(1);
   });
-  server.listen(PORT, HOST, () => console.log(`${new Date().toISOString()} Vibe Learning 已启动：${BASE}/（数据目录 ${ROOT}）`));
+  server.listen(PORT, HOST, () => {
+    const extra = HOST === '127.0.0.1' ? '' : `，监听 ${formatHostForUrl(HOST)}:${PORT}`;
+    console.log(`${new Date().toISOString()} Vibe Learning 已启动：${BASE}/（数据目录 ${ROOT}${extra}）`);
+  });
+
+  // 未手动指定监听全部网卡时，自动在检测到的 EasyTier 虚拟网卡 IP 上也监听同一端口（不暴露到 WLAN/公网）
+  if (autoTrustEasyTier() && HOST !== '0.0.0.0' && HOST !== '::') {
+    const et = detectEasyTier();
+    for (const e of et.entries) {
+      if (e.ip === HOST) continue;
+      const extraSrv = makeServer();
+      activeServers.push(extraSrv);
+      extraSrv.on('error', (err) => {
+        console.warn(`${new Date().toISOString()} EasyTier 网卡 ${e.iface}（${e.ip}）未能监听：${err.message}`);
+      });
+      extraSrv.listen(PORT, e.ip, () => {
+        console.log(`${new Date().toISOString()} EasyTier 已监听（${e.iface}）：http://${formatHostForUrl(e.ip)}:${PORT}/（自动可信 ${e.cidr}）`);
+      });
+    }
+  }
+}
+
+function trustedHosts() {
+  const etCidrs = autoTrustEasyTier() ? detectEasyTier().cidrs : [];
+  return [
+    ...etCidrs,
+    ...parseTrustedList(settings().trustedHosts),
+    ...parseTrustedList(process.env.VIBE_LEARNING_TRUSTED_HOSTS),
+  ];
 }
 
 async function handle(req, res) {
-  // 只认本机地址，挡住借别的网站或 DNS 重绑定来调这个服务
-  if (!ALLOWED_HOSTS.includes(req.headers.host)) return json(res, 403, { error: 'host' });
-  if (req.method !== 'GET') {
-    if (!ALLOWED_HOSTS.some((h) => req.headers.origin === 'http://' + h)) return json(res, 403, { error: 'origin' });
-    if (req.method !== 'DELETE' && !String(req.headers['content-type'] ?? '').startsWith('application/json')) return json(res, 415, { error: 'type' });
+  // 默认只认本机地址；配置了 settings.json 的 trustedHosts 或 VIBE_LEARNING_TRUSTED_HOSTS 后，
+  // 额外放行可信虚拟局域网（CIDR / IP / 域名），挡住 DNS 重绑定与未授权来源
+  const deny = checkRequestAccess({
+    remoteAddress: req.socket?.remoteAddress,
+    hostHeader: req.headers.host,
+    originHeader: req.headers.origin,
+    method: req.method,
+    port: PORT,
+    bindHost: HOST,
+    trustedHosts: trustedHosts(),
+  });
+  if (deny) return json(res, 403, { error: deny });
+  if (req.method !== 'GET' && req.method !== 'DELETE' && !String(req.headers['content-type'] ?? '').startsWith('application/json')) {
+    return json(res, 415, { error: 'type' });
   }
   const url = new URL(req.url, BASE);
   if (url.pathname === '/__vl') return json(res, 200, { app: APP, pid: process.pid, code: CODE });
@@ -148,8 +216,9 @@ async function handle(req, res) {
     json(res, 200, { ok: true });
     const shutdown = async () => {
       if (active.length) await Promise.allSettled(active.map((r) => Promise.race([r.exited, sleep(1000)])));
-      activeServer?.closeAllConnections?.();
-      activeServer?.close();
+      for (const s of activeServers) {
+        try { s.closeAllConnections?.(); s.close(); } catch { /* 忽略 */ }
+      }
       process.exit(0);
     };
     let started = false;

@@ -18,7 +18,7 @@ Vibe Learning 的页面和回答为什么是现在这样。多数是在真实使
 
 **删项目**：鼠标移到卡片上，右下角出一个灰字「删除」；点一下变成红字「确定删除」，再点才删，点到别处或过 5 秒恢复。删掉的项目挪进数据目录的 `_deleted/`，不是真删；正在给它开题、回答的 AI 一起停掉。
 
-**怎么打开**：就在浏览器里用网页，不做成有自己窗口的应用（网页更轻）。Mac 上有一个「Vibe Learning」图标（`mac/make-app.mjs` 做的），Windows 上在开始菜单和桌面放「Vibe Learning」快捷方式（`windows/make-app.mjs` 做的，图标同样来自 `mac/icon.svg`），点它都等于运行 `node serve.mjs`，不用开终端、不弹黑框，启动失败会弹提示框。应用和快捷方式的名字以后不改：改名会让用户桌面上、程序坞里或开始菜单里的快捷方式失效。
+**怎么打开**：就在浏览器里用网页，不做成有自己窗口的应用（网页更轻）。Mac 上有一个「Vibe Learning」图标（`mac/make-app.mjs` 做的），Windows 上在开始菜单和桌面放「Vibe Learning」快捷方式（`windows/make-app.mjs` 做的，图标同样来自 `mac/icon.svg`），Linux 有桌面时在应用菜单和桌面放 `.desktop` 快捷方式（`linux/make-app.mjs` 做的，直接复用 `mac/icon.svg`）、无桌面服务器或 WSL 自动跳过图形快捷方式。点图标都等于运行 `node serve.mjs`，不用开终端、不弹黑框，启动失败会弹提示框。默认只监听 `127.0.0.1`；如果本机运行了 EasyTier，会自动识别 EasyTier 虚拟网卡并仅在对应虚拟 IP 上额外监听、自动信任对应网段（不暴露到 Wi-Fi/公网）；使用 Tailscale / ZeroTier / WireGuard 或反代时可在 `settings.json` 配置 `host` 和 `trustedHosts`。应用和快捷方式的名字以后不改：改名会让用户桌面上、程序坞里或开始菜单里的快捷方式失效。
 
 ## 学习页
 

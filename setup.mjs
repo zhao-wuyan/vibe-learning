@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // 装好以后做的事：install.sh / install.ps1 最后运行它。图标坏了、程序挪了地方，也可以单独运行：node setup.mjs
 //   1. 确认 Claude Code 在、登录了
-//   2. 生成「Vibe Learning」启动图标（Mac：mac/make-app.mjs；Windows：windows/make-app.mjs）
-//   3. 桌面上放一个快捷方式（Windows 同时放进开始菜单）
-//   4. 打开它：服务在后台开起来，浏览器打开首页
+//   2. 生成「Vibe Learning」启动图标（Mac：mac/make-app.mjs；Windows：windows/make-app.mjs；Linux：linux/make-app.mjs）
+//   3. 桌面上放一个快捷方式（Windows 同时放开始菜单；无桌面 Linux 自动跳过图形快捷方式）
+//   4. 打开它：服务在后台开起来，有桌面时打开首页
 //   5. 打印几句用法
 // 测试用的环境变量：VIBE_LEARNING_APP_DIR（图标/启动入口放哪）、VIBE_LEARNING_DESKTOP（桌面快捷方式放哪）、
 // VIBE_LEARNING_START_MENU（Windows 开始菜单快捷方式放哪）、VIBE_LEARNING_NO_OPEN（不打开）
@@ -12,19 +12,26 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { claudeCommand, claudeSync } from './platform.mjs';
+import { claudeCommand, claudeSync, detectEasyTier, formatHostForUrl } from './platform.mjs';
 import { makeWindowsApp } from './windows/make-app.mjs';
+import { makeLinuxApp } from './linux/make-app.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const NAME = 'Vibe Learning';
 const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
+const IS_LINUX = process.platform === 'linux';
 const DATA = process.env.VIBE_LEARNING_HOME || process.env.VISUAL_LEARNING_HOME || path.join(os.homedir(), '.vibe-learning');
 const PORT = Number(process.env.VIBE_LEARNING_PORT || process.env.VISUAL_LEARNING_PORT) || 4178;
+let savedSettings = {};
+try { savedSettings = JSON.parse(fs.readFileSync(path.join(DATA, 'settings.json'), 'utf8')) || {}; } catch { /* 还没有 */ }
+const HOST = String(process.env.VIBE_LEARNING_HOST || savedSettings.host || '127.0.0.1').trim() || '127.0.0.1';
+const LOCAL_HOST = HOST === '0.0.0.0' || HOST === '::' ? '127.0.0.1' : HOST;
+const BASE = `http://${formatHostForUrl(LOCAL_HOST)}:${PORT}`;
 const notes = [];
 
-if (!IS_MAC && !IS_WIN) {
-  console.error('Vibe Learning 目前只支持 Mac 和 Windows。');
+if (!IS_MAC && !IS_WIN && !IS_LINUX) {
+  console.error('Vibe Learning 目前只支持 Mac、Windows 和 Linux。');
   process.exit(1);
 }
 
@@ -43,6 +50,9 @@ try {
 // 2 & 3. 图标和快捷方式
 fs.mkdirSync(DATA, { recursive: true });
 let macApp = '';
+let headlessLinux = false;
+let linuxLauncher = '';
+
 if (IS_MAC) {
   const APP_DIR = process.env.VIBE_LEARNING_APP_DIR || (writable('/Applications') ? '/Applications' : path.join(os.homedir(), 'Applications'));
   const DESKTOP = process.env.VIBE_LEARNING_DESKTOP || path.join(os.homedir(), 'Desktop');
@@ -63,39 +73,59 @@ if (IS_MAC) {
   } catch {
     notes.push(`桌面上的快捷方式没放上（没有权限）。可以在「应用程序」里找到 ${NAME}，把它拖到桌面或程序坞。`);
   }
-} else {
+} else if (IS_WIN) {
   const res = makeWindowsApp(process.env.VIBE_LEARNING_APP_DIR);
+  notes.push(...res.notes);
+} else {
+  const res = makeLinuxApp(process.env.VIBE_LEARNING_APP_DIR);
+  headlessLinux = res.headless;
+  linuxLauncher = res.launcher;
   notes.push(...res.notes);
 }
 
-// 4. 打开：服务在后台开起来（代码更新过就重启），再打开浏览器
+// 4. 打开：服务在后台开起来（代码更新过就重启），有桌面时再打开浏览器
 let up = false;
 if (!process.env.VIBE_LEARNING_NO_OPEN) {
   try {
     if (IS_MAC) execFileSync('/usr/bin/open', [macApp]);
-    else execFileSync(process.execPath, [path.join(HERE, 'serve.mjs')], { windowsHide: true, stdio: 'inherit' });
+    else {
+      const childEnv = headlessLinux ? { ...process.env, VIBE_LEARNING_NO_OPEN: '1' } : process.env;
+      execFileSync(process.execPath, [path.join(HERE, 'serve.mjs')], { env: childEnv, windowsHide: true, stdio: 'inherit' });
+    }
     for (let i = 0; i < 60 && !up; i++) {
       await new Promise((r) => setTimeout(r, 250));
       try {
-        up = (await (await fetch(`http://127.0.0.1:${PORT}/__vl`, { signal: AbortSignal.timeout(500) })).json()).app === 'vibe-learning';
+        up = (await (await fetch(`${BASE}/__vl`, { signal: AbortSignal.timeout(500) })).json()).app === 'vibe-learning';
       } catch { /* 还没起来 */ }
     }
   } catch { /* 下面说 */ }
-  if (!up) notes.push(`首页没能自动打开。点一下「${NAME}」图标试试；还不行，看日志 ${path.join(DATA, 'server.log')}。`);
+  if (!up) notes.push(`服务没能自动拉起。运行 node ${path.join(HERE, 'serve.mjs')} 试试；还不行，看日志 ${path.join(DATA, 'server.log')}。`);
 }
 
 // 5. 用法
+const et = savedSettings.autoTrustEasyTier !== false && process.env.VIBE_LEARNING_AUTO_EASYTIER !== '0'
+  ? detectEasyTier()
+  : { entries: [] };
+const etLines = et.entries.map((e) => `  · EasyTier 虚拟局域网直连（${e.iface}）：http://${formatHostForUrl(e.ip)}:${PORT}/（已自动可信 ${e.cidr}）`);
+
 const openHint = IS_MAC
   ? `点桌面上的「${NAME}」（「应用程序」里也有，可以拖到程序坞）`
-  : `点桌面上的「${NAME}」（开始菜单里也能搜到）`;
+  : IS_WIN
+    ? `点桌面上的「${NAME}」（开始菜单里也能搜到）`
+    : headlessLinux
+      ? `运行 ${linuxLauncher}（或 node ${path.join(HERE, 'serve.mjs')}）在后台启动服务；无桌面可通过 EasyTier 虚拟 IP 或 SSH 端口转发（ssh -L ${PORT}:127.0.0.1:${PORT} <用户>@<服务器>）访问`
+      : `在应用菜单或桌面点「${NAME}」（或运行 ${linuxLauncher}）`;
 const dataDisplay = DATA.startsWith(os.homedir()) ? '~' + DATA.slice(os.homedir().length) : DATA;
+const statusLine = up
+  ? (headlessLinux ? `后台服务已经启动（${BASE}/）。` : '浏览器里已经打开了首页。')
+  : '';
 
 console.log(`
-✓ Vibe Learning 装好了。${up ? '浏览器里已经打开了首页。' : ''}
+✓ Vibe Learning 装好了。${statusLine}
 
 以后怎么打开
   · ${openHint}
-  · 或者在 Claude Code 里打 /vibe-learning
+  · 或者在 Claude Code 里打 /vibe-learning${etLines.length ? '\n' + etLines.join('\n') : ''}
 
 怎么用
   1. 在首页写一句想学的东西，按回车。AI 一边讲一边画图；有先后的事，图会分几页，点「下一步」往下翻。
@@ -106,6 +136,7 @@ console.log(`
   · 用的是你自己 Claude Code 的额度。每个回答都用 Opus 认真想，比平时聊天花得多。
   · 学习记录只存在这台电脑上（${dataDisplay}）。
   · AI 只读得到每个学习项目自己的文件夹。想让它讲你电脑上的代码、软件，在 Claude Code 里说「让 Vibe Learning 能读我电脑上的文件」。
+  · 虚拟局域网：已自动识别本机 EasyTier 虚拟网卡与网段；使用 Tailscale / ZeroTier / WireGuard 等时，可在 ${dataDisplay}/settings.json 里配置 host 和 trustedHosts。
   · 更新：在 Claude Code 里说「更新 Vibe Learning」。
 ${notes.length ? '\n还要注意\n' + notes.map((n) => '  · ' + n).join('\n') + '\n' : ''}`);
 

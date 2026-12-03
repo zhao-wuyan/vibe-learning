@@ -16,7 +16,7 @@
                   ~/.vibe-learning/<项目>/：topic.json、data/qa/<id>.json、files/
 ```
 
-- **装**：Mac 用 `install.sh`，Windows 用 `install.ps1`，都会把这个文件夹放到 `~/.claude/skills/vibe-learning/`（它本身就是一个 Claude Code skill，`SKILL.md` 在根目录），没有合适的 Node 就下载一份放进 `~/.vibe-learning/_node/`，再运行 `setup.mjs`：生成图标和快捷方式（Mac 放「应用程序」和桌面，Windows 放 `%LOCALAPPDATA%\Vibe Learning`、开始菜单和桌面）、打开首页。再运行一次安装脚本就是更新。
+- **装**：Mac / Linux 用 `install.sh`，Windows 用 `install.ps1`，都会把这个文件夹放到 `~/.claude/skills/vibe-learning/`（它本身就是一个 Claude Code skill，`SKILL.md` 在根目录），没有合适的 Node 就下载一份放进 `~/.vibe-learning/_node/`，再运行 `setup.mjs`：生成图标和快捷方式（Mac 放「应用程序」和桌面，Windows 放 `%LOCALAPPDATA%\Vibe Learning`、开始菜单和桌面，Linux 有桌面时放 `~/.local/share/applications/` 和桌面、无桌面自动跳过）、拉起服务。再运行一次安装脚本就是更新。
 - **打开**：点「Vibe Learning」图标，或者 `node serve.mjs`，两者一样：服务没开就在后台开起来，再在浏览器里打开首页 `http://127.0.0.1:4178/`。服务一直开到关机。在 Claude Code 里打 `/vibe-learning` 也行（照 `SKILL.md` 打开图标）。
 - **开新项目**：首页写一句话 → `POST /api/new` 建好 `<项目>/topic.json`（带 `preparing`）→ 页面跳到 `/<项目>/?ask=<原话>`，自己开始回答这句话。同时服务在后台（`prepareTopic`）照 `topic-spec.md` 让 AI 起标题、写底稿、找资料、想几个接着问的问题，写回 `topic.json`；页面发现它变了，不刷新就换上新标题。
 - **提问**：`template.html` 里的 `buildPrompt()` 把材料拼成一条消息：学习者是谁、项目、资料在哪、底稿、`answer-spec.md` 全文、这一页是怎么一路长出来的、这一页最近 5 个问答、是不是在备注卡片里问的、问题本身。发到 `api/ask`，服务用 `runAgent()` 起 `claude -p`（Opus，思考力度 high）。回答是一行一个 JSON（文字块、图块），服务边收边转给页面，页面边收边画，写完存成 `data/qa/<id>.json`。
@@ -32,10 +32,10 @@
 | 文件 | 用途 |
 |---|---|
 | `SKILL.md` | Claude Code 的 skill：打开、我想学 X、更新、能读整台电脑、出问题、卸载 |
-| `install.sh` | 安装和更新（Mac）：下载到 `~/.claude/skills/vibe-learning/`、找或下载 Node、运行 `setup.mjs` |
+| `install.sh` | 安装和更新（Mac / Linux）：下载到 `~/.claude/skills/vibe-learning/`、找或下载对应系统便携 Node、运行 `setup.mjs` |
 | `install.ps1` | 安装和更新（Windows）：和 `install.sh` 对齐，支持一键远程安装和 `VIBE_LEARNING_SOURCE` 本地安装 |
-| `setup.mjs` | 装好以后做的事：检查 Claude Code、生成平台图标和快捷方式、打开首页，最后打印给用户的几句用法 |
-| `platform.mjs` | 跨平台系统差异：查找 Claude Code（含 Windows `.cmd` shim 直接解析到 `cli.js`）、隔离参数检测、用户连接环境变量白名单、打开浏览器、查找 Chrome/Edge、子进程树终止与文件移动重试 |
+| `setup.mjs` | 装好以后做的事：检查 Claude Code、生成平台图标和快捷方式（无桌面 Linux 自动跳过图标）、拉起服务并打印用法 |
+| `platform.mjs` | 跨平台与网络安全边界：查找 Claude Code（含 Windows `.cmd` shim 解析）、隔离参数检测、连接环境变量白名单、EasyTier 虚拟网卡自动识别、IPv4/IPv6 CIDR 与可信主机校验、打开浏览器、查找 Chrome/Edge、子进程树终止与文件移动重试 |
 | `serve.mjs` | 本机服务，也是命令行：`node serve.mjs` 打开首页，`node serve.mjs <项目>` 打开某个项目，`stop` 关掉（先发 `POST /__vl/stop` 优雅清理子进程），`run` 前台运行。首页、开新项目（后台开题）、学习页、存取问答、提问都在这里 |
 | `render.mjs` | 现场把 `topic.json` 和回答格式填进 `template.html`；首页的项目列表；检查一个项目的数据格式 |
 | `template.html` | 学习页，所有项目共用，不为某个项目改它。AI 画的 SVG 在这里清理（去掉脚本和外部资源、给 id 加前缀）后放进页面 |
@@ -48,7 +48,8 @@
 | `mac/make-app.mjs` | `node mac/make-app.mjs [文件夹]`：做「Vibe Learning.app」，点它等于运行 `node serve.mjs`。应用里记着 node、这个文件夹的位置和做的时候的 PATH；每次打开从登录 shell 里取代理设置交给 claude。名字不要改：改了，用户桌面上的快捷方式会失效 |
 | `mac/icon.svg`、`mac/icon.icns` | Mac 应用的图标。改了 `icon.svg`，用无头 Chrome 截成 1024 的透明 PNG，`sips` 缩成各个尺寸，`iconutil` 生成 `icon.icns`。图里不要自带阴影，系统会加 |
 | `windows/make-app.mjs`、`windows/icon.ico` | Windows 启动入口和图标：在 `%LOCALAPPDATA%\Vibe Learning` 生成带 UTF-8 BOM 的隐藏启动脚本 `Start Vibe Learning.ps1`，并在开始菜单和桌面放 `Vibe Learning.lnk`（启动失败时弹提示框）。`icon.ico` 由 `mac/icon.svg` 生成 |
-| `test/windows.test.mjs` | `npm test`：验证 `platform.mjs` 跨平台逻辑，并在 Windows 上用本地替身测试完整安装、中文空格路径、启停、重启、流式问答、删项目和清理子进程 |
+| `linux/make-app.mjs` | Linux 启动脚本与桌面入口：在 `~/.local/share/vibe-learning/launcher.sh` 生成启动脚本；有桌面环境时在 `~/.local/share/applications/` 和桌面放 `.desktop` 快捷方式（直接复用 `mac/icon.svg`），无桌面环境自动跳过图标 |
+| `test/*.test.mjs` | `npm test`：验证 `platform.mjs` 跨平台与虚拟局域网/EasyTier 校验逻辑、Linux 启动器生成，以及 Windows 完整安装/启停/流式问答/删项目集成测试 |
 | `vendor/` | 页面用的开源库（marked、DOMPurify、KaTeX），服务从 `/_vendor/` 发给页面，不从 CDN 取 |
 | `docs/design.md` | 设计记录 |
 | `docs/learning-science.md` | 设计背后的研究证据 |
