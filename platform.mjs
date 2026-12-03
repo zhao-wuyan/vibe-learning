@@ -636,8 +636,10 @@ export function killProcessTree(child) {
   if (IS_WIN && child.pid) {
     // Windows 上直接 kill 只结束父进程；用 taskkill /T 一起清掉子进程，避免残留进程锁住项目目录
     const tk = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
+    const fallback = () => { if (child.exitCode === null) { try { child.kill(); } catch { /* 已退出 */ } } };
     const p = spawn(tk, ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-    p.on('error', () => { try { child.kill(); } catch { /* 已退出 */ } });
+    p.on('error', fallback);
+    p.on('close', (code) => { if (code !== 0) fallback(); });
     p.unref();
     return;
   }

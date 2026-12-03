@@ -108,7 +108,7 @@ process.stdin.on('end', () => {
   // Simulate pre-tool preamble (should be reset by tool_execution_start), tool status, thinking + NDJSON answer deltas + usage
   process.stdout.write(JSON.stringify({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: '让我查一下…' } }) + '\\n');
   process.stdout.write(JSON.stringify({ type: 'tool_execution_start', toolCallId: 'tc-1', toolName: 'read', args: { path: 'https://example.com/guide' } }) + '\\n');
-  process.stdout.write(JSON.stringify({ type: 'tool_execution_end', toolCallId: 'tc-1', toolName: 'read', isError: false }) + '\\n');
+  process.stdout.write(JSON.stringify({ type: 'tool_execution_end', toolCallId: 'tc-1', toolName: 'read', result: { content: [{ type: 'text', text: '文档正文摘要' }] }, isError: false }) + '\\n');
   process.stdout.write(JSON.stringify({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', delta: '先整理一下要点再回答。' } }) + '\\n');
   const line1 = JSON.stringify({ t: 'text', md: '你好，OMP 流式回答正常。' }) + '\\n';
   process.stdout.write(JSON.stringify({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: line1.slice(0, 12) } }) + '\\n');
@@ -263,8 +263,8 @@ test('omp-backend: settings API, catalog caching, OMP NDJSON streaming, role/thi
     assert.ok(askEvents.some((e) => e.meta && e.meta.backend === 'omp' && e.meta.contextWindow === 200000));
     assert.ok(askEvents.some((e) => typeof e.thinking === 'number' && e.thinking > 0 && e.thinkingDelta === '先整理一下要点再回答。'));
     assert.ok(askEvents.some((e) => e.usage && e.usage.contextTokens === 36320 && e.usage.output === 320));
-    assert.ok(askEvents.some((e) => e.status === '在看网页 example.com' && e.reset === true && e.tool?.name === 'read'));
-    assert.ok(askEvents.some((e) => e.toolEnd && e.toolEnd.name === 'read' && e.toolEnd.isError === false));
+    assert.ok(askEvents.some((e) => e.status === '在看网页 example.com' && e.reset === true && e.tool?.name === 'read' && e.tool?.callId === 'tc-1' && e.tool?.input?.includes('https://example.com/guide')));
+    assert.ok(askEvents.some((e) => e.toolEnd && e.toolEnd.callId === 'tc-1' && e.toolEnd.name === 'read' && e.toolEnd.isError === false && e.toolEnd.output === '文档正文摘要'));
     assert.ok(askEvents.some((e) => typeof e.delta === 'string' && e.delta.includes('OMP')));
     const doneEv = askEvents.find((e) => e.done === true);
     assert.ok(doneEv);
@@ -539,4 +539,96 @@ test('usage & contextWindow helpers normalize OMP, Anthropic, OpenAI and Claude 
   assert.equal(lookupOmpContextWindow('magpie/cch-chat/glm-5.4:max', models), 1000000);
   assert.equal(lookupOmpContextWindow('anthropic/claude-opus-4-6:high', models), 200000);
   assert.equal(lookupOmpContextWindow('zhipu/glm-5.3-flashx-legal:low', models), null);
+});
+
+test('omp-backend: POST /<slug>/api/cancel and client abort both terminate running OMP child process', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-omp-cancel-'));
+  const home = path.join(tmp, 'data');
+  const slug = 'cancel-topic';
+  fs.mkdirSync(path.join(home, slug, 'files'), { recursive: true });
+  fs.writeFileSync(path.join(home, slug, 'topic.json'), JSON.stringify({
+    schema: 2, slug, title: '停止测试', scope: '', learner: '测试', sources: [], brief: '', starters: [], createdAt: new Date().toISOString(),
+  }));
+
+  const pidFile = path.join(tmp, 'child-pid.txt');
+  const mockOmp = path.join(tmp, 'mock-slow-omp.mjs');
+  fs.writeFileSync(mockOmp, `#!/usr/bin/env node
+import fs from 'node:fs';
+const args = process.argv.slice(2);
+if (args[0] === 'config') { process.stdout.write(JSON.stringify({ value: { default: 'anthropic/claude-opus-4-6' } })); process.exit(0); }
+if (args[0] === 'models') { process.stdout.write(JSON.stringify({ models: [{ selector: 'anthropic/claude-opus-4-6', id: 'claude-opus-4-6', contextWindow: 200000 }] })); process.exit(0); }
+let stdin = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (c) => { stdin += c; });
+process.stdin.on('end', () => {
+  fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+  process.stdout.write(JSON.stringify({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', delta: '正在思考…' } }) + '\\n');
+  setInterval(() => {}, 1000);
+});
+`, 'utf8');
+
+  const isAlive = (pid) => {
+    try { process.kill(pid, 0); return true; } catch { return false; }
+  };
+  const waitPidFile = async () => {
+    for (let i = 0; i < 60; i++) {
+      if (fs.existsSync(pidFile)) {
+        const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+        if (pid > 0) return pid;
+      }
+      await sleep(50);
+    }
+    throw new Error('mock omp did not write pid');
+  };
+  const waitDead = async (pid) => {
+    for (let i = 0; i < 80; i++) {
+      if (!isAlive(pid)) return true;
+      await sleep(50);
+    }
+    return !isAlive(pid);
+  };
+
+  const port = await freePort();
+  const { child, baseUrl } = await startTestServer({ home, port, mockOmp });
+  try {
+    // 1. 显式 POST /<slug>/api/cancel
+    const askId = 'ask-cancel-1';
+    const ctl1 = new AbortController();
+    const ask1 = fetch(`${baseUrl}/${slug}/api/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ askId, turns: [{ role: 'user', content: '测试停止' }] }),
+      signal: ctl1.signal,
+    });
+    const pid1 = await waitPidFile();
+    assert.equal(isAlive(pid1), true);
+    const cancelRes = await fetch(`${baseUrl}/${slug}/api/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ askId }),
+    });
+    assert.equal(cancelRes.status, 200);
+    assert.deepEqual(await cancelRes.json(), { ok: true, stopped: 1 });
+    ctl1.abort();
+    await ask1.catch(() => {});
+    assert.equal(await waitDead(pid1), true, `OMP process ${pid1} should be terminated by api/cancel`);
+
+    // 2. 客户端直接中断连接（不调 api/cancel）
+    fs.unlinkSync(pidFile);
+    const ctl2 = new AbortController();
+    const ask2 = fetch(`${baseUrl}/${slug}/api/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+      body: JSON.stringify({ askId: 'ask-abort-2', turns: [{ role: 'user', content: '测试断连' }] }),
+      signal: ctl2.signal,
+    });
+    const pid2 = await waitPidFile();
+    assert.equal(isAlive(pid2), true);
+    ctl2.abort();
+    await ask2.catch(() => {});
+    assert.equal(await waitDead(pid2), true, `OMP process ${pid2} should be terminated on client abort`);
+  } finally {
+    await stopTestServer(baseUrl, child);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

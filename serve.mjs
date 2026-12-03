@@ -341,6 +341,8 @@ async function handle(req, res) {
     }
     case 'POST ask':
       return ask(req, res, dir);
+    case 'POST cancel':
+      return cancelAsk(req, res, dir);
     case 'GET files':
       return json(res, 200, { files: listFiles(dir) });
     case 'GET file': {
@@ -818,16 +820,46 @@ function rev(dir) {
 }
 
 // ---------- 提问：交给本机的 AI，一行一行流回页面 ----------
+const ACTIVE_ASKS = new Map(); // askId -> { dir, run }
+
+async function cancelAsk(req, res, dir) {
+  const body = await readBody(req, res);
+  if (body === undefined) return;
+  const askId = typeof body?.askId === 'string' && ID.test(body.askId) ? body.askId : '';
+  let stopped = 0;
+  if (askId) {
+    const entry = ACTIVE_ASKS.get(askId);
+    if (entry && entry.dir === dir) {
+      ACTIVE_ASKS.delete(askId);
+      entry.run.kill();
+      stopped = 1;
+    }
+  } else {
+    for (const [id, entry] of ACTIVE_ASKS.entries()) {
+      if (entry.dir !== dir) continue;
+      ACTIVE_ASKS.delete(id);
+      entry.run.kill();
+      stopped++;
+    }
+  }
+  if (stopped) console.log(new Date().toISOString(), '已停止回答', path.basename(dir), askId || '(all)', `(${stopped})`);
+  return json(res, 200, { ok: true, stopped });
+}
+
 async function ask(req, res, dir) {
   const body = await readBody(req, res);
   if (body === undefined) return;
   const turns = Array.isArray(body?.turns) ? body.turns.filter((t) => t && typeof t.content === 'string') : [];
   if (!turns.length) return json(res, 400, { error: 'turns' });
+  const askId = typeof body?.askId === 'string' && ID.test(body.askId)
+    ? body.askId
+    : Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const cfgMode = normalizedSettings().toolMode;
   const effectiveTools = body.tools === false ? 'none' : cfgMode;
   if (effectiveTools === 'learn') fs.mkdirSync(path.join(dir, 'files'), { recursive: true });
 
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.flushHeaders?.();
   const send = (o) => { if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
   const run = runAgent({
     prompt: flatten(turns),
@@ -845,9 +877,20 @@ async function ask(req, res, dir) {
     onStatus: (s, tool) => send({ status: s, reset: true, ...(tool ? { tool } : {}) }),
     onToolEnd: (info) => send({ toolEnd: info }),
   });
-  // 学习者点了「停止」或关了页面
-  res.on('close', () => run.kill());
+  ACTIVE_ASKS.set(askId, { dir, run });
+  let aborted = false;
+  const abortRun = () => {
+    if (aborted) return;
+    aborted = true;
+    if (ACTIVE_ASKS.get(askId)?.run === run) ACTIVE_ASKS.delete(askId);
+    run.kill();
+  };
+  // 学习者点了「停止」或关了页面（req.aborted + res.close 双重兜底，同时配合 POST api/cancel 显式停止）
+  req.on('aborted', abortRun);
+  res.on('close', () => { if (!res.writableEnded) abortRun(); });
+  if (req.aborted || res.destroyed) abortRun();
   const r = await run.done;
+  if (ACTIVE_ASKS.get(askId)?.run === run) ACTIVE_ASKS.delete(askId);
   if (res.destroyed || res.writableEnded) return;
   res.end(JSON.stringify(r.error
     ? { error: r.error, message: r.message, text: r.text, ...(r.usage ? { usage: r.usage } : {}) }
@@ -1106,13 +1149,63 @@ function extractAssistantThinking(message) {
     .join('\n');
 }
 
-function toolMeta(name, input) {
+function clipToolText(s, max) {
+  const t = String(s ?? '');
+  if (!t) return '';
+  return t.length > max ? t.slice(0, max) + `\n…（已截断，共 ${t.length} 字）` : t;
+}
+
+function extractToolContent(val) {
+  if (val == null) return '';
+  if (typeof val === 'string') return val;
+  if (Array.isArray(val)) {
+    const parts = [];
+    for (const item of val) {
+      if (typeof item === 'string') parts.push(item);
+      else if (item && typeof item === 'object' && item.type === 'text' && typeof item.text === 'string') parts.push(item.text);
+      else if (item != null) {
+        try { parts.push(JSON.stringify(item, null, 2)); } catch { parts.push(String(item)); }
+      }
+    }
+    return parts.filter(Boolean).join('\n');
+  }
+  if (typeof val === 'object') {
+    if (Array.isArray(val.content)) {
+      const text = extractToolContent(val.content);
+      if (text) return text;
+    }
+    if (typeof val.text === 'string' && val.text) return val.text;
+    try { return JSON.stringify(val, null, 2); } catch { return String(val); }
+  }
+  return String(val);
+}
+
+function formatToolInput(input) {
+  if (input == null) return '';
+  if (typeof input === 'string') return clipToolText(input, 4000);
+  if (typeof input === 'object' && !Array.isArray(input) && !Object.keys(input).length) return '';
+  try { return clipToolText(JSON.stringify(input, null, 2), 4000); } catch { return clipToolText(String(input), 4000); }
+}
+
+function formatToolOutput(raw) {
+  const text = extractToolContent(raw).trim();
+  return text ? clipToolText(text, 8000) : '';
+}
+
+function toolMeta(name, input, callId) {
   const i = input ?? {};
   const tool = String(name ?? '').trim();
   const label = toolStatus(tool, i);
   const raw = String(i.file_path ?? i.path ?? i.filePath ?? i.url ?? i.query ?? i.q ?? i.pattern ?? i.target ?? '').trim();
   const detail = raw.length > 120 ? raw.slice(0, 120) + '…' : raw;
-  return { name: tool || 'tool', label, ...(detail ? { detail } : {}) };
+  const inputText = formatToolInput(input);
+  return {
+    name: tool || 'tool',
+    label,
+    ...(callId ? { callId: String(callId) } : {}),
+    ...(detail ? { detail } : {}),
+    ...(inputText ? { input: inputText } : {}),
+  };
 }
 
 function startOmpAgent({ prompt, cwd, slot = 'ask', tools = 'learn', onMeta = () => {}, onDelta = () => {}, onThinking = () => {}, onUsage = () => {}, onStatus = () => {}, onToolEnd = () => {} }) {
@@ -1129,6 +1222,7 @@ function startOmpAgent({ prompt, cwd, slot = 'ask', tools = 'learn', onMeta = ()
   let streamError = '';
   let stderr = '';
   let child = null;
+  let activeRl = null;
   let cancelled = false;
   let over = false;
   let settle;
@@ -1158,6 +1252,7 @@ function startOmpAgent({ prompt, cwd, slot = 'ask', tools = 'learn', onMeta = ()
     const sysPrompt = SYSTEM + (ompTools && !wide ? NARROW : '');
     let exitCode = null;
     for (let attempt = 0; ; attempt++) {
+      if (cancelled || over) break;
       const useGuard = Boolean(ompTools) && !ompGuardBlocked && attempt === 0;
       const env = { ...process.env };
       for (const k of SESSION_ENV) delete env[k];
@@ -1192,8 +1287,9 @@ function startOmpAgent({ prompt, cwd, slot = 'ask', tools = 'learn', onMeta = ()
         finish({ error: e.code === 'ENOENT' ? 'no_cli' : 'upstream_error', message: e.message, text: '' });
         return;
       }
-      if (cancelled) {
+      if (cancelled || over) {
         killProcessTree(child);
+        break;
       }
 
       exitCode = null;
@@ -1213,8 +1309,10 @@ function startOmpAgent({ prompt, cwd, slot = 'ask', tools = 'learn', onMeta = ()
       child.stderr.on('data', (b) => { stderr = (stderr + b).slice(-4000); });
 
       const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
+      activeRl = rl;
       const rlClosed = new Promise((resolve) => rl.on('close', resolve));
       let turnSawThinkingDelta = false;
+      const toolOutputSent = new Set();
       rl.on('line', (line) => {
         let o;
         try { o = JSON.parse(line); } catch { return; }
@@ -1240,10 +1338,29 @@ function startOmpAgent({ prompt, cwd, slot = 'ask', tools = 'learn', onMeta = ()
         } else if (o.type === 'tool_execution_start') {
           text = '';
           turnSawThinkingDelta = false;
-          const info = toolMeta(o.toolName, o.args);
+          const info = toolMeta(o.toolName, o.args, o.toolCallId);
           if (!over) onStatus(info.label, info);
         } else if (o.type === 'tool_execution_end') {
-          if (!over) onToolEnd({ name: String(o.toolName || ''), isError: Boolean(o.isError) });
+          const callId = o.toolCallId ? String(o.toolCallId) : '';
+          const output = formatToolOutput(o.result ?? o.output ?? o.content ?? o.error);
+          if (callId && output) toolOutputSent.add(callId);
+          if (!over) {
+            onToolEnd({
+              ...(callId ? { callId } : {}),
+              name: String(o.toolName || ''),
+              isError: Boolean(o.isError),
+              ...(output ? { output } : {}),
+            });
+          }
+        } else if (o.type === 'message_end' && o.message?.role === 'toolResult') {
+          const callId = o.message.toolCallId ? String(o.message.toolCallId) : '';
+          if (callId && !toolOutputSent.has(callId)) {
+            const output = formatToolOutput(o.message.content ?? o.message.details);
+            if (output) {
+              toolOutputSent.add(callId);
+              if (!over) onToolEnd({ callId, name: String(o.message.toolName || ''), isError: Boolean(o.message.isError), output });
+            }
+          }
         } else if (o.type === 'message_end' && o.message?.role === 'assistant') {
           if (!turnSawThinkingDelta) {
             const th = extractAssistantThinking(o.message);
@@ -1274,6 +1391,8 @@ function startOmpAgent({ prompt, cwd, slot = 'ask', tools = 'learn', onMeta = ()
       });
 
       await Promise.all([rlClosed, childClosed]);
+      if (activeRl === rl) activeRl = null;
+      if (cancelled || over) break;
       if (useGuard && exitCode && !text && stderr.includes(OMP_GUARD_REJECTED)) {
         ompGuardBlocked = true;
         console.error(new Date().toISOString(), 'omp -p：这个版本的 omp 不让 --no-tools 带 --trusted-extension，omp-guard 不加载，只靠 --tools 白名单');
@@ -1304,6 +1423,7 @@ function startOmpAgent({ prompt, cwd, slot = 'ask', tools = 'learn', onMeta = ()
     kill: () => {
       cancelled = true;
       if (!over) finish({ error: 'cancelled', text });
+      try { activeRl?.close(); } catch { /* 忽略 */ }
       if (child) killProcessTree(child);
     },
   };
@@ -1355,7 +1475,8 @@ function startClaudeAgent({ prompt, cwd, tools, onMeta = () => {}, onDelta = () 
   child.stdin.on('error', () => {});
   child.stdin.end(prompt);
   child.stderr.on('data', (b) => { stderr = (stderr + b).slice(-4000); });
-  readline.createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
+  const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
+  rl.on('line', (line) => {
     let o;
     try { o = JSON.parse(line); } catch { return; }
     if (o.type === 'stream_event') {
@@ -1395,13 +1516,21 @@ function startClaudeAgent({ prompt, cwd, tools, onMeta = () => {}, onDelta = () 
         for (const c of o.message.content) {
           if (c?.type !== 'tool_use') continue;
           text = '';
-          const info = toolMeta(c.name, c.input);
+          const info = toolMeta(c.name, c.input, c.id);
           if (!over) onStatus(info.label, info);
         }
       }
     } else if (o.type === 'user' && Array.isArray(o.message?.content)) {
       for (const c of o.message.content) {
-        if (c?.type === 'tool_result' && !over) onToolEnd({ name: '', isError: Boolean(c.is_error) });
+        if (c?.type !== 'tool_result' || over) continue;
+        const callId = c.tool_use_id ? String(c.tool_use_id) : '';
+        const output = formatToolOutput(c.content);
+        onToolEnd({
+          ...(callId ? { callId } : {}),
+          name: '',
+          isError: Boolean(c.is_error),
+          ...(output ? { output } : {}),
+        });
       }
     } else if (o.type === 'result') {
       const mu = extractClaudeModelUsage(o.modelUsage);
@@ -1427,6 +1556,7 @@ function startClaudeAgent({ prompt, cwd, tools, onMeta = () => {}, onDelta = () 
     exited,
     kill: () => {
       if (!over) finish({ error: 'cancelled', text });
+      try { rl.close(); } catch { /* 忽略 */ }
       killProcessTree(child);
     },
   };

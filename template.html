@@ -182,14 +182,15 @@ button.trail-i:hover { color: var(--accent); }
   background: color-mix(in srgb, var(--paper) 60%, var(--sheet));
 }
 .trace > summary {
-  list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  list-style: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px;
   padding: 9px 18px; font-size: 12.5px; line-height: 1.4; color: var(--ink-3);
   cursor: pointer; user-select: none; transition: background .15s, color .15s;
 }
 .trace > summary::-webkit-details-marker { display: none; }
 .trace > summary:hover { background: color-mix(in srgb, var(--ink) 3.5%, transparent); color: var(--ink-2); }
-.tr-sum-l { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
-.tr-sum-r { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-3); max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-sum-l { flex: none; display: inline-flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; }
+.tr-sum-r { flex: 1 1 auto; min-width: 0; display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; font-size: 12px; color: var(--ink-3); }
+.tr-tools-empty { font-size: 11.5px; color: var(--ink-3); opacity: .75; white-space: nowrap; }
 .tr-chev { flex: none; transition: transform .16s ease; opacity: .75; }
 .trace[open] > summary .tr-chev, .tr-live.full .tr-chev, .tr-live.peek .tr-chev { transform: rotate(90deg); }
 .trace-body {
@@ -210,7 +211,7 @@ button.trail-i:hover { color: var(--accent); }
   border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: none;
 }
 .tr-live-head {
-  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px;
   border: 0; background: color-mix(in srgb, var(--paper) 60%, var(--sheet));
   padding: 9px 18px; font-size: 12.5px; line-height: 1.4; color: var(--ink-2);
   cursor: pointer; user-select: none; text-align: left; transition: background .15s, color .15s;
@@ -234,11 +235,13 @@ button.trail-i:hover { color: var(--accent); }
 }
 .tr-live.peek .tr-think { font-size: 12.5px; line-height: 1.6; color: var(--ink-3); }
 .tr-tool {
-  display: flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 7px;
+  width: 100%; display: flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 7px;
   background: color-mix(in srgb, var(--paper) 75%, var(--sheet));
   border: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
   font-size: 12px; line-height: 1.4; color: var(--ink-2);
+  cursor: pointer; text-align: left; transition: border-color .15s, background .15s;
 }
+.tr-tool:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); background: var(--sheet); }
 .tr-tool-ico { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
 .tr-tool.run .tr-tool-ico { background: var(--accent); animation: pulse 1.1s ease-in-out infinite; }
 .tr-tool.err .tr-tool-ico { background: var(--r-contrast); }
@@ -247,11 +250,47 @@ button.trail-i:hover { color: var(--accent); }
 .tr-tool-st { flex: none; font-size: 11px; color: var(--ok); }
 .tr-tool.err .tr-tool-st { color: var(--r-contrast); }
 .tr-pill {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 2px 8px; border-radius: 99px;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 8px; border-radius: 99px;
   background: var(--sheet); border: 1px solid var(--rule);
-  font-size: 11.5px; color: var(--ink-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 11.5px/1.45 var(--f-mono); font-variant-numeric: tabular-nums;
+  color: var(--ink-2); max-width: 100%; white-space: nowrap;
+  cursor: pointer; transition: border-color .15s, color .15s, background .15s;
 }
+.tr-pill:hover { border-color: var(--accent); color: var(--ink); background: var(--accent-soft); }
+.tr-pill.run { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); color: var(--ink); }
+.tr-pill.run .tr-tool-ico { background: var(--accent); animation: pulse 1.1s ease-in-out infinite; }
+.tr-pill.err { border-color: color-mix(in srgb, var(--r-contrast) 45%, var(--rule)); }
+.tr-pill.err .tr-tool-ico { background: var(--r-contrast); }
+.tr-pill-name { overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+.tr-pill-cnt { color: var(--ink-3); font-weight: 600; }
+.tr-pill.run .tr-pill-cnt { color: var(--accent); }
+/* 工具调用详情弹框 */
+.td-list { display: flex; flex-direction: column; gap: 14px; }
+.td-item { border: 1px solid var(--rule); border-radius: 9px; overflow: hidden; background: var(--sheet); }
+.td-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 8px 12px; border-bottom: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--paper) 65%, var(--sheet)); font-size: 12.5px;
+}
+.td-idx { flex: none; font: 600 11.5px/1 var(--f-mono); color: var(--ink-3); }
+.td-lbl { flex: 1; min-width: 0; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.td-meta { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-3); }
+.td-badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 99px;
+  font-size: 11px; font-weight: 600; background: var(--ok-soft); color: var(--ok);
+}
+.td-badge.run { background: var(--accent-soft); color: var(--accent); }
+.td-badge.err { background: color-mix(in srgb, var(--r-contrast) 14%, var(--sheet)); color: var(--r-contrast); }
+.td-sec { padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.td-sec + .td-sec { border-top: 1px solid color-mix(in srgb, var(--rule) 75%, transparent); }
+.td-k { font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+.td-pre {
+  margin: 0; padding: 9px 11px; border-radius: 7px; background: var(--code-bg);
+  font: 12.5px/1.55 var(--f-mono); color: var(--ink);
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto;
+}
+.td-empty { margin: 0; font-size: 12.5px; color: var(--ink-3); }
 .composer { border-top: 1px solid var(--rule); background: var(--sheet); }
 .composer .grid { padding-top: 8px; padding-bottom: 9px; }
 /* 输入框：一个圆角的整体，右下角嵌一个圆按钮。没写字时按钮是灰的；正在回答时换成「停止」 */
@@ -1195,6 +1234,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     if (!question || !ready()) return;
     const draft = S.draft && S.draft.t === t ? S.draft : null;
     const p = {
+      askId: newId(),
       q: question, t, anchor: draft ? draft.anchor : null, retell: draft && !pageQAs(t).length ? draft.retell || null : null,
       card: !!opt.card, near: !t && !opt.card ? nearLesson() : null, text: '', status: '', started: Date.now(),
       trace: { steps: [], started: Date.now(), ended: 0 }, traceView: 'auto', traceFrame: 0,
@@ -1216,6 +1256,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     };
     try {
       const r = await S.sample([{ role: 'user', content: promptText }], {
+        askId: p.askId,
         signal: p.ctl.signal,
         onMeta: (meta) => applyModelInfo(meta),
         onThinking: (est, delta) => {
@@ -1286,6 +1327,11 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     const qa = { id: newId(), at: now(), q: p.q, thread: p.t || undefined, near: p.near || undefined, anchor: p.anchor || undefined, retell: p.retell || undefined, trace: trace || undefined, blocks, interrupted: interrupted || undefined };
     for (const k of Object.keys(S.stepAt)) if (k.startsWith('pending:')) { S.stepAt[qa.id + ':' + k.slice(8)] = S.stepAt[k]; delete S.stepAt[k]; }
     S.qas.push(qa);
+    if (S.toolModal && S.toolModal.source === 'pending') {
+      S.toolModal.source = qa.id;
+      S.toolModal.sig = '';
+      refreshToolModal();
+    }
     if (S.draft && S.draft.t === p.t) S.draft = null;
     renderStream();
     await saveQA(qa);
@@ -1316,6 +1362,9 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   // ---------- 思考过程与工具调用 ----------
   const ICON_CHEV = '<svg class="tr-chev" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const MAX_TRACE_CHARS = 30000;
+  const MAX_TOOL_INPUT = 4000;
+  const MAX_TOOL_OUTPUT = 8000;
+  const MAX_TRACE_PAYLOAD_BUDGET = 160000;
   function appendTraceThink(trace, delta) {
     if (!trace || !delta) return;
     const last = trace.steps[trace.steps.length - 1];
@@ -1327,33 +1376,69 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   }
   function appendTraceTool(trace, tool) {
     if (!trace || !tool) return;
-    // 上一条未完成的工具自动标完成
-    for (let i = trace.steps.length - 1; i >= 0; i--) {
-      if (trace.steps[i].t === 'tool' && !trace.steps[i].done) { trace.steps[i].done = true; break; }
+    const callId = tool.callId ? String(tool.callId).slice(0, 80) : '';
+    // 没有 callId 时按串行兜底把上一条未完成的工具标为完成；有 callId 时支持并行工具调用
+    if (!callId) {
+      for (let i = trace.steps.length - 1; i >= 0; i--) {
+        if (trace.steps[i].t === 'tool' && !trace.steps[i].done) { trace.steps[i].done = true; break; }
+      }
     }
     trace.steps.push({
       t: 'tool',
+      callId: callId || undefined,
       name: String(tool.name || 'tool').slice(0, 40),
       label: String(tool.label || '在查资料').slice(0, 120),
       detail: tool.detail ? String(tool.detail).slice(0, 160) : undefined,
+      input: typeof tool.input === 'string' && tool.input ? tool.input.slice(0, MAX_TOOL_INPUT) : undefined,
+      output: undefined,
+      startedAt: Date.now(),
+      durationMs: undefined,
       done: false,
       isError: false,
     });
   }
   function finishTraceTool(trace, info) {
     if (!trace) return;
-    for (let i = trace.steps.length - 1; i >= 0; i--) {
-      const s = trace.steps[i];
-      if (s.t === 'tool' && !s.done) {
-        s.done = true;
-        if (info && info.isError) s.isError = true;
-        break;
+    const callId = info && info.callId ? String(info.callId) : '';
+    const wantName = info && info.name ? String(info.name).toLowerCase() : '';
+    let target = null;
+    if (callId) {
+      for (let i = trace.steps.length - 1; i >= 0; i--) {
+        const s = trace.steps[i];
+        if (s.t === 'tool' && s.callId === callId) { target = s; break; }
       }
+    }
+    if (!target && wantName) {
+      for (let i = trace.steps.length - 1; i >= 0; i--) {
+        const s = trace.steps[i];
+        if (s.t === 'tool' && !s.done && String(s.name || '').toLowerCase() === wantName) { target = s; break; }
+      }
+    }
+    if (!target) {
+      for (let i = trace.steps.length - 1; i >= 0; i--) {
+        const s = trace.steps[i];
+        if (s.t === 'tool' && !s.done) { target = s; break; }
+      }
+    }
+    if (!target) return;
+    if (!target.done && target.startedAt) target.durationMs = Math.max(0, Date.now() - target.startedAt);
+    target.done = true;
+    if (info && info.isError) target.isError = true;
+    if (info && typeof info.output === 'string' && info.output) {
+      target.output = info.output.slice(0, MAX_TOOL_OUTPUT);
     }
   }
   function finalizeTrace(trace) {
     if (!trace || !Array.isArray(trace.steps)) return null;
     const steps = [];
+    let payloadLeft = MAX_TRACE_PAYLOAD_BUDGET;
+    const takePayload = (val, limit) => {
+      if (typeof val !== 'string' || !val || payloadLeft <= 0) return undefined;
+      const take = Math.min(limit, payloadLeft);
+      const clipped = val.length > take ? val.slice(0, take) + '\n…（已截断）' : val;
+      payloadLeft -= clipped.length;
+      return clipped;
+    };
     for (const s of trace.steps) {
       if (s.t === 'think') {
         const txt = String(s.text || '').trim();
@@ -1362,26 +1447,39 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
         if (prev && prev.t === 'think') prev.text = (prev.text + '\n' + txt).slice(0, MAX_TRACE_CHARS);
         else steps.push({ t: 'think', text: txt.slice(0, MAX_TRACE_CHARS) });
       } else if (s.t === 'tool') {
-        steps.push({ t: 'tool', name: s.name, label: s.label, ...(s.detail ? { detail: s.detail } : {}), ...(s.isError ? { isError: true } : {}) });
+        const input = takePayload(s.input, MAX_TOOL_INPUT);
+        const output = takePayload(s.output, MAX_TOOL_OUTPUT);
+        steps.push({
+          t: 'tool',
+          name: s.name,
+          label: s.label,
+          ...(s.detail ? { detail: s.detail } : {}),
+          ...(input ? { input } : {}),
+          ...(output ? { output } : {}),
+          ...(typeof s.durationMs === 'number' && s.durationMs >= 0 ? { durationMs: s.durationMs } : {}),
+          ...(s.isError ? { isError: true } : {}),
+        });
       }
     }
     if (!steps.length) return null;
     const durationMs = Math.max(0, (trace.ended || Date.now()) - (trace.started || Date.now()));
     return { durationMs, steps };
   }
-  function traceStepsHTML(steps, live) {
-    return arr(steps).map((s) => {
-      if (s.t === 'think') return '<div class="tr-think">' + esc(s.text) + '</div>';
-      if (s.t === 'tool') {
-        const running = live && !s.done;
-        const cls = running ? ' run' : s.isError ? ' err' : '';
-        const st = running ? '' : s.isError ? '<span class="tr-tool-st">×</span>' : '<span class="tr-tool-st">✓</span>';
-        const tip = s.detail ? ' title="' + esc(s.detail) + '"' : '';
-        return '<div class="tr-tool' + cls + '"' + tip + '><span class="tr-tool-ico" aria-hidden="true"></span><span class="tr-tool-lbl">' + esc(s.label) + '</span>' +
-          (s.name && s.name !== 'tool' ? '<span class="tr-tool-tag">' + esc(s.name) + '</span>' : '') + st + '</div>';
-      }
-      return '';
-    }).join('');
+  function traceStepHTML(s, live, sourceId, idx) {
+    if (s.t === 'think') return '<div class="tr-think">' + esc(s.text) + '</div>';
+    if (s.t === 'tool') {
+      const running = live && !s.done;
+      const cls = running ? ' run' : s.isError ? ' err' : '';
+      const st = running ? '' : s.isError ? '<span class="tr-tool-st">×</span>' : '<span class="tr-tool-st">✓</span>';
+      const tip = s.detail ? ' title="' + esc(s.detail + '（点击查看请求与响应）') + '"' : ' title="点击查看请求与响应"';
+      return '<button type="button" class="tr-tool' + cls + '" data-tool-open="' + esc(sourceId) + '" data-tool-idx="' + idx + '"' + tip + '>' +
+        '<span class="tr-tool-ico" aria-hidden="true"></span><span class="tr-tool-lbl">' + esc(s.label) + '</span>' +
+        (s.name && s.name !== 'tool' ? '<span class="tr-tool-tag">' + esc(s.name) + '</span>' : '') + st + '</button>';
+    }
+    return '';
+  }
+  function traceStepsHTML(steps, live, sourceId) {
+    return arr(steps).map((s, i) => traceStepHTML(s, live, sourceId, i)).join('');
   }
   function traceSummaryLabel(steps, durationMs, live, hasBody) {
     const tools = arr(steps).filter((s) => s.t === 'tool').length;
@@ -1394,19 +1492,144 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     if (tools) parts.push(tools + ' 次工具');
     return parts.join(' · ');
   }
-  function lastToolStep(steps) {
-    for (let i = arr(steps).length - 1; i >= 0; i--) if (steps[i].t === 'tool') return steps[i];
-    return null;
+  function traceToolStats(steps) {
+    const map = new Map();
+    const list = [];
+    for (const s of arr(steps)) {
+      if (s.t !== 'tool') continue;
+      const raw = String(s.name || 'tool').trim() || 'tool';
+      const key = raw.toLowerCase();
+      let item = map.get(key);
+      if (!item) {
+        item = { name: raw, count: 0, running: false, hasError: false, labels: [] };
+        map.set(key, item);
+        list.push(item);
+      }
+      item.count++;
+      if (!s.done) item.running = true;
+      if (s.isError) item.hasError = true;
+      if (s.label) item.labels.push(s.label);
+    }
+    return list;
+  }
+  function traceToolStatsSig(steps, live) {
+    const stats = traceToolStats(steps);
+    if (!stats.length) return '0';
+    return stats.map((st) => st.name + ':' + st.count + ':' + (live && st.running ? 1 : 0) + ':' + (st.hasError ? 1 : 0)).join('|');
+  }
+  function traceToolStatsInnerHTML(steps, live, sourceId) {
+    const stats = traceToolStats(steps);
+    if (!stats.length) {
+      return '<span class="tr-tools-empty">未调用工具</span>';
+    }
+    return stats.map((st) => {
+      const running = live && st.running;
+      const cls = running ? ' run' : st.hasError ? ' err' : '';
+      const tip = (st.labels.length ? st.name + '（' + st.count + ' 次）：' + st.labels.slice(-3).join('；') : st.name + ' ×' + st.count) + ' — 点击查看详情';
+      return '<button type="button" class="tr-pill' + cls + '" data-tool-open="' + esc(sourceId) + '" data-tool-name="' + esc(st.name) + '" data-tool-stat="' + esc(st.name) + '" data-tool-count="' + st.count + '" title="' + esc(tip) + '">' +
+        '<span class="tr-tool-ico" aria-hidden="true"></span>' +
+        '<span class="tr-pill-name">' + esc(st.name) + '</span>' +
+        '<span class="tr-pill-cnt">×' + st.count + '</span></button>';
+    }).join('');
+  }
+  function traceToolStatsHTML(steps, live, sourceId, idAttr) {
+    const stats = traceToolStats(steps);
+    const sig = traceToolStatsSig(steps, live);
+    return '<span class="tr-sum-r"' + (idAttr ? ' id="' + idAttr + '"' : '') + ' data-tool-stats="' + stats.length + '" data-sig="' + esc(sig) + '">' +
+      traceToolStatsInnerHTML(steps, live, sourceId) + '</span>';
+  }
+  function traceStepsOf(sourceId) {
+    if (sourceId === 'pending') return S.pending && S.pending.trace ? S.pending.trace.steps : null;
+    const qa = qaById(sourceId);
+    return qa && qa.trace && Array.isArray(qa.trace.steps) ? qa.trace.steps : null;
+  }
+  function fmtToolDuration(ms) {
+    if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return '';
+    return ms < 1000 ? Math.round(ms) + 'ms' : (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + 's';
+  }
+  function toolModalSig(steps, opts) {
+    const nameKey = opts && opts.name ? String(opts.name).toLowerCase() : '';
+    const idx = opts && typeof opts.idx === 'number' ? opts.idx : -1;
+    const parts = [];
+    arr(steps).forEach((s, i) => {
+      if (s.t !== 'tool') return;
+      if (idx >= 0 ? i !== idx : (nameKey && String(s.name || 'tool').toLowerCase() !== nameKey)) return;
+      parts.push(i + ':' + (s.done ? 1 : 0) + ':' + (s.isError ? 1 : 0) + ':' + (s.input ? s.input.length : 0) + ':' + (s.output ? s.output.length : 0));
+    });
+    return parts.join('|');
+  }
+  function renderToolModalBody(sourceId, opts) {
+    const steps = traceStepsOf(sourceId);
+    if (!steps) return false;
+    const live = sourceId === 'pending';
+    const nameKey = opts && opts.name ? String(opts.name).toLowerCase() : '';
+    const idx = opts && typeof opts.idx === 'number' ? opts.idx : -1;
+    const matched = [];
+    steps.forEach((s, i) => {
+      if (s.t !== 'tool') return;
+      if (idx >= 0) {
+        if (i === idx) matched.push({ step: s, order: matched.length + 1 });
+      } else if (!nameKey || String(s.name || 'tool').toLowerCase() === nameKey) {
+        matched.push({ step: s, order: matched.length + 1 });
+      }
+    });
+    if (!matched.length) return false;
+    const displayName = (opts && opts.name) || matched[0].step.name || '工具调用';
+    $('modal-title').textContent = idx >= 0
+      ? displayName + ' · 调用详情'
+      : displayName + '（' + matched.length + ' 次调用）';
+    $('modal-body').innerHTML = '<div class="td-list">' + matched.map(({ step: s, order }) => {
+      const running = live && !s.done;
+      const badgeCls = running ? ' run' : s.isError ? ' err' : '';
+      const badgeTxt = running ? '运行中' : s.isError ? '失败' : '完成';
+      const dur = fmtToolDuration(s.durationMs);
+      const reqText = s.input || s.detail || '';
+      const reqHtml = reqText
+        ? '<pre class="td-pre">' + esc(reqText) + '</pre>'
+        : '<p class="td-empty">无请求参数</p>';
+      let resHtml;
+      if (running) resHtml = '<p class="td-empty">等待响应结果…</p>';
+      else if (s.output) resHtml = '<pre class="td-pre">' + esc(s.output) + '</pre>';
+      else resHtml = '<p class="td-empty">未记录响应内容</p>';
+      return '<section class="td-item">' +
+        '<div class="td-head"><span class="td-idx">#' + order + '</span><span class="td-lbl">' + esc(s.label || s.name || '工具调用') + '</span>' +
+        '<span class="td-meta">' + (dur ? '<span>' + esc(dur) + '</span>' : '') + '<span class="td-badge' + badgeCls + '">' + badgeTxt + '</span></span></div>' +
+        '<div class="td-sec"><div class="td-k">请求</div>' + reqHtml + '</div>' +
+        '<div class="td-sec"><div class="td-k">响应</div>' + resHtml + '</div>' +
+        '</section>';
+    }).join('') + '</div>';
+    return true;
+  }
+  function openToolModal(sourceId, opts) {
+    const steps = traceStepsOf(sourceId);
+    if (!steps || !renderToolModalBody(sourceId, opts)) {
+      toast('找不到这条工具调用记录。');
+      return;
+    }
+    S.toolModal = { source: sourceId, name: (opts && opts.name) || '', idx: opts && typeof opts.idx === 'number' ? opts.idx : -1, sig: toolModalSig(steps, opts) };
+    $('modal').hidden = false;
+  }
+  function refreshToolModal() {
+    if (!S.toolModal || $('modal').hidden) return;
+    const steps = traceStepsOf(S.toolModal.source);
+    if (!steps) return;
+    const sig = toolModalSig(steps, S.toolModal);
+    if (sig === S.toolModal.sig) return;
+    S.toolModal.sig = sig;
+    renderToolModalBody(S.toolModal.source, S.toolModal);
+  }
+  function closeModal() {
+    $('modal').hidden = true;
+    S.toolModal = null;
   }
   function qaTraceHTML(qa) {
     if (!S.showThinking || !qa || !qa.trace || !Array.isArray(qa.trace.steps) || !qa.trace.steps.length) return '';
     const key = 'trace:' + qa.id;
     const open = S.open.has(key) ? ' open' : '';
     const lbl = traceSummaryLabel(qa.trace.steps, qa.trace.durationMs, false, true);
-    const lt = lastToolStep(qa.trace.steps);
-    const right = lt ? '<span class="tr-sum-r">' + esc(lt.label) + '</span>' : '';
+    const right = traceToolStatsHTML(qa.trace.steps, false, qa.id);
     return '<details class="trace" data-fold="' + esc(key) + '"' + open + '><summary><span class="tr-sum-l">' + ICON_CHEV + '<span>' + esc(lbl) + '</span></span>' + right + '</summary>' +
-      '<div class="trace-body">' + traceStepsHTML(qa.trace.steps, false) + '</div></details>';
+      '<div class="trace-body">' + traceStepsHTML(qa.trace.steps, false, qa.id) + '</div></details>';
   }
   function pendingHasBody(p) {
     if (!p || !p.text) return false;
@@ -1427,14 +1650,45 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     const hasBody = pendingHasBody(p);
     const dur = (p.trace.ended || Date.now()) - p.trace.started;
     const lbl = traceSummaryLabel(p.trace.steps, dur, true, hasBody);
-    const lt = lastToolStep(p.trace.steps);
-    const right = lt
-      ? '<span class="tr-sum-r"><span class="tr-pill"><span class="tr-tool-ico' + (!lt.done ? '' : '') + '" style="' + (!lt.done ? 'background:var(--accent)' : '') + '"></span>' + esc(lt.label) + '</span></span>'
-      : '';
-    const lead = !hasBody ? '<span class="tr-dot" aria-hidden="true"></span>' : ICON_CHEV;
-    return '<div class="tr-live ' + mode + (hasBody ? ' attached' : '') + '"><button type="button" class="tr-live-head" data-ptrace-toggle aria-expanded="' + (mode === 'full' ? 'true' : 'false') + '">' +
-      '<span class="tr-sum-l">' + lead + '<span id="pending-trace-lbl">' + esc(lbl) + '</span></span>' + right + '</button>' +
-      '<div class="tr-live-body" id="pending-trace-body">' + traceStepsHTML(p.trace.steps, true) + '</div></div>';
+    const right = traceToolStatsHTML(p.trace.steps, true, 'pending', 'pending-trace-tools');
+    const leadKind = !hasBody ? 'dot' : 'chev';
+    const lead = leadKind === 'dot' ? '<span class="tr-dot" aria-hidden="true"></span>' : ICON_CHEV;
+    return '<div class="tr-live ' + mode + (hasBody ? ' attached' : '') + '"><div class="tr-live-head" role="button" tabindex="0" data-ptrace-toggle aria-expanded="' + (mode === 'full' ? 'true' : 'false') + '">' +
+      '<span class="tr-sum-l"><span class="tr-lead" data-lead="' + leadKind + '">' + lead + '</span><span id="pending-trace-lbl">' + esc(lbl) + '</span></span>' + right + '</div>' +
+      '<div class="tr-live-body" id="pending-trace-body">' + traceStepsHTML(p.trace.steps, true, 'pending') + '</div></div>';
+  }
+  function syncPendingTraceBody(body, steps) {
+    if (body.children.length > steps.length) {
+      body.innerHTML = traceStepsHTML(steps, true, 'pending');
+      return;
+    }
+    for (let i = 0; i < steps.length; i++) {
+      const s = steps[i];
+      const el = body.children[i];
+      if (!el) {
+        body.insertAdjacentHTML('beforeend', traceStepHTML(s, true, 'pending', i));
+        continue;
+      }
+      if (s.t === 'think') {
+        if (!el.classList.contains('tr-think')) {
+          const tmp = document.createElement('div');
+          tmp.innerHTML = traceStepHTML(s, true, 'pending', i);
+          body.replaceChild(tmp.firstElementChild, el);
+        } else if (el.textContent !== s.text) {
+          el.textContent = s.text;
+        }
+      } else if (s.t === 'tool') {
+        const running = !s.done;
+        const wantCls = 'tr-tool' + (running ? ' run' : s.isError ? ' err' : '');
+        const wantSt = running ? '' : s.isError ? '×' : '✓';
+        const curSt = (el.querySelector('.tr-tool-st') || {}).textContent || '';
+        if (!el.classList.contains('tr-tool') || el.className !== wantCls || curSt !== wantSt) {
+          const tmp = document.createElement('div');
+          tmp.innerHTML = traceStepHTML(s, true, 'pending', i);
+          body.replaceChild(tmp.firstElementChild, el);
+        }
+      }
+    }
   }
   function renderPendingTrace() {
     const p = S.pending;
@@ -1442,18 +1696,56 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     const card = $('pending');
     if (!p || !wrap) return;
     const mode = pendingTraceMode(p);
+    if (mode === 'none') {
+      if (wrap.innerHTML) wrap.innerHTML = '';
+      if (card && !card.closest('.card')) card.hidden = false;
+      return;
+    }
+    const hasBody = pendingHasBody(p);
     const prevBody = $('pending-trace-body');
     const wasAtBottom = !prevBody || (prevBody.scrollHeight - prevBody.scrollTop - prevBody.clientHeight < 28);
     const prevScroll = prevBody ? prevBody.scrollTop : 0;
-    wrap.innerHTML = pendingTraceHTML(p);
+    const liveEl = wrap.firstElementChild;
+    if (!liveEl || !liveEl.classList.contains('tr-live')) {
+      wrap.innerHTML = pendingTraceHTML(p);
+    } else {
+      // 原地增量更新：思考文字流式到来时不重建顶栏 DOM，避免悬停闪烁和呼吸动画重置
+      const wantLiveCls = 'tr-live ' + mode + (hasBody ? ' attached' : '');
+      if (liveEl.className !== wantLiveCls) liveEl.className = wantLiveCls;
+      const head = liveEl.querySelector('.tr-live-head');
+      if (head) {
+        const exp = mode === 'full' ? 'true' : 'false';
+        if (head.getAttribute('aria-expanded') !== exp) head.setAttribute('aria-expanded', exp);
+      }
+      const leadEl = liveEl.querySelector('.tr-lead');
+      const leadKind = !hasBody ? 'dot' : 'chev';
+      if (leadEl && leadEl.dataset.lead !== leadKind) {
+        leadEl.dataset.lead = leadKind;
+        leadEl.innerHTML = leadKind === 'dot' ? '<span class="tr-dot" aria-hidden="true"></span>' : ICON_CHEV;
+      }
+      const lblEl = $('pending-trace-lbl');
+      const dur = (p.trace.ended || Date.now()) - p.trace.started;
+      const lbl = traceSummaryLabel(p.trace.steps, dur, true, hasBody);
+      if (lblEl && lblEl.textContent !== lbl) lblEl.textContent = lbl;
+      const toolsEl = $('pending-trace-tools');
+      const sig = traceToolStatsSig(p.trace.steps, true);
+      if (toolsEl && toolsEl.dataset.sig !== sig) {
+        toolsEl.dataset.sig = sig;
+        toolsEl.dataset.toolStats = String(traceToolStats(p.trace.steps).length);
+        toolsEl.innerHTML = traceToolStatsInnerHTML(p.trace.steps, true, 'pending');
+      }
+      const bodyEl = $('pending-trace-body');
+      if (bodyEl) syncPendingTraceBody(bodyEl, p.trace.steps);
+    }
     const body = $('pending-trace-body');
     if (body) {
       if (mode === 'peek' || wasAtBottom) body.scrollTop = body.scrollHeight;
       else body.scrollTop = prevScroll;
     }
     if (card && !card.closest('.card')) {
-      card.hidden = mode !== 'none' && !pendingHasBody(p);
+      card.hidden = !hasBody;
     }
+    refreshToolModal();
   }
 
   function qaHTML(qa) {
@@ -2273,6 +2565,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     if (!S.files) { toast('没连上本机服务，打不开文件。'); return; }
     try {
       const f = await S.files.read(name);
+      S.toolModal = null;
       $('modal-title').textContent = name;
       $('modal-body').innerHTML = /\.(md|markdown)$/i.test(name) ? '<div class="md">' + md(f.text) + '</div>' : '<pre class="raw">' + esc(f.text) + '</pre>';
       $('modal').hidden = false;
@@ -2631,6 +2924,16 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     const del = x.closest('[data-del]');
     if (del) { if (del.dataset.del === delArm) deleteNote(del.dataset.del); else armDelete(del.dataset.del); return; }
     disarmDelete();
+    const topen = x.closest('[data-tool-open]');
+    if (topen) {
+      e.preventDefault();
+      e.stopPropagation();
+      openToolModal(topen.dataset.toolOpen, {
+        name: topen.dataset.toolName || '',
+        idx: topen.dataset.toolIdx != null ? +topen.dataset.toolIdx : -1,
+      });
+      return;
+    }
     const ptog = x.closest('[data-ptrace-toggle]');
     if (ptog && S.pending) {
       const cur = pendingTraceMode(S.pending);
@@ -2644,7 +2947,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     const sm = x.closest('[data-stmove], [data-stgo]');
     if (sm) { const st = sm.closest('.st'); setStep(st, sm.dataset.stgo != null ? +sm.dataset.stgo : stepOf(st) + +sm.dataset.stmove); return; }
     const zm = x.closest('img[data-zoom]');
-    if (zm) { $('modal-title').textContent = zm.alt || '截图'; $('modal-body').innerHTML = '<img class="zoom" src="' + esc(zm.getAttribute('src')) + '" alt="">'; $('modal').hidden = false; return; }
+    if (zm) { S.toolModal = null; $('modal-title').textContent = zm.alt || '截图'; $('modal-body').innerHTML = '<img class="zoom" src="' + esc(zm.getAttribute('src')) + '" alt="">'; $('modal').hidden = false; return; }
     const pt = x.closest('[data-part]');
     if (pt) { goPart(pt.dataset.part); return; }
     // 标颜色：点小圆圈出一排色块，点色块就标上
@@ -2694,6 +2997,14 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     if (x.closest('#stream')) { if (!dropDraft()) activate(null); }
   });
   $('stream').addEventListener('keydown', (e) => {
+    const ptog = e.target.closest && e.target.closest('[data-ptrace-toggle]');
+    if (ptog && !e.target.closest('button') && (e.key === 'Enter' || e.key === ' ') && S.pending) {
+      e.preventDefault();
+      const cur = pendingTraceMode(S.pending);
+      S.pending.traceView = cur === 'full' ? 'closed' : 'open';
+      renderPendingTrace();
+      return;
+    }
     const el = e.target.closest && e.target.closest('.card-input');
     if (!el) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); ask(el.value, { t: el.dataset.t, card: true }); }
@@ -2709,14 +3020,23 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); ask($('ask-input').value); }
   });
   $('ask-input').addEventListener('input', () => { autosize(); scheduleInputMeter(); });
-  $('btn-stop').addEventListener('click', () => { if (S.pending) S.pending.ctl.abort(); });
+  function stopPending() {
+    const p = S.pending;
+    if (!p) return;
+    if (S.cancel) S.cancel(p.askId);
+    p.ctl.abort();
+  }
+  $('btn-stop').addEventListener('click', stopPending);
+  window.addEventListener('pagehide', () => {
+    if (S.pending && S.cancel) S.cancel(S.pending.askId);
+  });
   $('btn-map').addEventListener('click', openMap);
   // 返回：开着地图就先关上地图；不然退回上一步
   $('btn-back').addEventListener('click', goBack);
   $('map-close').addEventListener('click', closeMap);
-  $('modal-close').addEventListener('click', () => { $('modal').hidden = true; });
-  $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) $('modal').hidden = true; });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('modal').hidden = true; hideBar(); closeColorPop(); closeMap(); } });
+  $('modal-close').addEventListener('click', closeModal);
+  $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); hideBar(); closeColorPop(); closeMap(); } });
 
   // ---------- 启动 ----------
   S.page = pageFromHash();
@@ -2734,6 +3054,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
 
   connectLocal().then((svc) => {
     S.sample = svc ? svc.sample : null;
+    S.cancel = svc ? svc.cancel : null;
     S.db = svc ? svc.db : null;
     S.files = svc ? svc.files : null;
     if (svc) {
@@ -2805,6 +3126,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     };
     const files = { read: (name) => call('api/file?name=' + q(name)) };
     const modelInfo = () => call('/api/model');
+    const cancel = (askId) => fetch('api/cancel', Object.assign(body('POST', askId ? { askId } : {}), { keepalive: true })).catch(() => {});
     // 问 AI：服务转给本机的 omp / claude，一行一行流回来
     async function sample(turns, opts) {
       opts = opts || {};
@@ -2813,10 +3135,15 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       let end = null;
       let r;
       try {
-        r = await fetch('api/ask', Object.assign(body('POST', { turns }), { signal: opts.signal }));
+        r = await fetch('api/ask', Object.assign(body('POST', opts.askId ? { turns, askId: opts.askId } : { turns }), { signal: opts.signal }));
       } catch { throw fail(aborted() ? 'cancelled' : 'service_down', { text }); }
       if (!r.ok || !r.body) throw fail('upstream_error', { text });
       const reader = r.body.getReader();
+      const onAbort = () => { reader.cancel().catch(() => {}); };
+      if (opts.signal) {
+        if (opts.signal.aborted) onAbort();
+        else opts.signal.addEventListener('abort', onAbort, { once: true });
+      }
       const dec = new TextDecoder();
       let buf = '';
       try {
@@ -2850,11 +3177,16 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
           }
         }
       } catch { throw fail(aborted() ? 'cancelled' : 'upstream_error', { text }); }
+      finally {
+        if (opts.signal) opts.signal.removeEventListener('abort', onAbort);
+        if (aborted()) reader.cancel().catch(() => {});
+      }
+      if (aborted()) throw fail('cancelled', { text });
       if (!end) throw fail('upstream_error', { text });
       if (end.error) throw fail(end.error, { text: end.text || text, message: end.message, usage: end.usage });
       return { text: end.text || text, model: end.model, contextWindow: end.contextWindow, usage: end.usage };
     }
-    return { db, sample, files, modelInfo };
+    return { db, sample, cancel, files, modelInfo };
   }
   // Claude Code 重新生成了学习页：手上没事就直接刷新，有没发出去的字就先提醒
   // 首页上写的那句话带在地址里（?ask=）：项目还是空的，就直接问它

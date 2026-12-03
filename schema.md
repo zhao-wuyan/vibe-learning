@@ -94,7 +94,7 @@ Vibe Learning 对 `~/.omp/agent/config.yml` 和 `~/.claude/settings.json` 严格
     "durationMs": 9200,
     "steps": [
       { "t": "think", "text": "……" },
-      { "t": "tool", "name": "read", "label": "在读 topic.json", "detail": "topic.json" }
+      { "t": "tool", "name": "read", "label": "在读 topic.json", "detail": "topic.json", "input": "{\n  \"path\": \"topic.json\"\n}", "output": "……", "durationMs": 120 }
     ]
   },
   "interrupted": true,                 // 可选：回答中途断了，存下的是收到的部分

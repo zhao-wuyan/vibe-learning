@@ -36,7 +36,12 @@ const fixture = {
   id: 'zz-check', at: '9999-01-01T00:00:00Z', q: '（排版检查用的样例：11 种图）',
   marks: [{ start: 0, end: 5, text: '一句话回答' }],
   qmarks: [{ start: 1, end: 5, text: '排版检查' }],
-  trace: { durationMs: 6200, steps: [{ t: 'think', text: '先理清概念层次，再决定配哪几张图。' }, { t: 'tool', name: 'read', label: '在读 topic.json', detail: 'topic.json' }] },
+  trace: { durationMs: 6200, steps: [
+    { t: 'think', text: '先理清概念层次，再决定配哪几张图。' },
+    { t: 'tool', name: 'read', label: '在读 topic.json', detail: 'topic.json', input: '{\n  "path": "topic.json"\n}', output: '{"title":"示例项目"}', durationMs: 85 },
+    { t: 'tool', name: 'web_search', label: '在网上搜「概念」', detail: '概念', input: '{\n  "query": "概念"\n}', output: '搜索结果 1：概念定义说明。', durationMs: 640 },
+    { t: 'tool', name: 'read', label: '在读 notes.md', detail: 'notes.md', input: '{\n  "path": "notes.md"\n}', output: '# 笔记内容', durationMs: 42 },
+  ] },
   blocks: [
     { t: 'text', md: '一句话回答，带 **加粗** 和 `代码`。' },
     // 自己画的图：带箭头 marker（id 会被改名）、一段混进来的脚本和外部图片（要被去掉）
@@ -68,6 +73,7 @@ const fixture = {
 // 两条备注：一条从样例回答的开头长出来、里面追问过一次；另一条是备注的备注
 const notes = [
   { id: 'zz-n1', at: '9999-01-02T00:00:00Z', q: '备注里的第一个问题，问得比较长一点看看卡片里怎么换行', thread: 'zz-t1', anchor: { qa: 'zz-check', start: 0, end: 5, text: '一句话回答' },
+    trace: { durationMs: 3100, steps: [{ t: 'think', text: '先从最关键的直觉讲起。' }] },
     blocks: [{ t: 'text', md: '备注卡片里的回答，一两句。' }, { t: 'view', kind: 'compare', items: [{ name: '方案一' }, { name: '方案二' }], rows: [{ aspect: '改了什么', values: ['一个网址', '两个端口'] }] }] },
   { id: 'zz-n2', at: '9999-01-03T00:00:00Z', q: '在备注里追问', thread: 'zz-t1', blocks: [{ t: 'text', md: '追问的回答。' }, { t: 'view', kind: 'flow', actors: [{ id: 'a', name: '浏览器' }, { id: 'b', name: '家里的路由器' }], steps: [{ title: '交给路由器', from: 'a', to: 'b' }, { title: '查路由表', at: 'b' }] },
     { t: 'view', kind: 'steps', title: '卡片里边讲边画', alt: '两页，话在图里', steps: [{ say: '卡片第一页' }, { say: '卡片第二页' }], svg: '<svg viewBox="0 0 300 80"><g data-say="1"><text x="10" y="30">卡片第一页</text></g><g data-say="2"><text x="10" y="60">卡片第二页</text></g></svg>' }] },
@@ -171,6 +177,24 @@ const runner = `<script>
         if (tr.closest('.a')) out.push({ where, kind: '思考过程误放进了 .a 正文内部', detail: '' });
         if (tr.open) out.push({ where, kind: '已完成回答的思考过程默认没有收起', detail: '' });
         if (!tr.querySelector('.tr-think') || !tr.querySelector('.tr-tool')) out.push({ where, kind: '思考过程里缺少思考文字或工具调用项', detail: '' });
+        const stats = [...tr.querySelectorAll(':scope > summary .tr-sum-r [data-tool-stat]')].map((el) => el.dataset.toolStat + ':' + el.dataset.toolCount);
+        if (stats.join(',') !== 'read:2,web_search:1') out.push({ where, kind: '思考条右侧的工具调用统计不对', detail: stats.join(',') || '空' });
+        const readPill = tr.querySelector(':scope > summary .tr-sum-r [data-tool-stat="read"]');
+        if (readPill) {
+          readPill.click();
+          const modal = document.getElementById('modal');
+          const mTitle = (document.getElementById('modal-title').textContent || '').trim();
+          const items = modal.querySelectorAll('.td-item');
+          const bodyTxt = modal.textContent || '';
+          if (modal.hidden) out.push({ where, kind: '点击工具名没弹出调用详情框', detail: '' });
+          else {
+            if (!mTitle.includes('read') || items.length !== 2) out.push({ where, kind: '工具详情弹框条数不对', detail: mTitle + ' / ' + items.length });
+            if (!bodyTxt.includes('topic.json') || !bodyTxt.includes('示例项目') || !bodyTxt.includes('笔记内容')) out.push({ where, kind: '工具详情弹框缺少请求或响应内容', detail: '' });
+            if (tr.open) out.push({ where, kind: '点击工具名时顺手把折叠条展开了', detail: '' });
+            document.getElementById('modal-close').click();
+            if (!modal.hidden) out.push({ where, kind: '工具详情弹框关不掉', detail: '' });
+          }
+        }
       }
     }
     const meters = document.getElementById('ask-meters');
@@ -366,6 +390,8 @@ const runner = `<script>
       // 备注展开成整页
       if (!document.querySelector('#main .thread-head')) out.push({ where: '备注页', kind: '单击卡片没展开成整页（没显示引用的那段）', detail: '' });
       if (!document.querySelector('#main .qa[data-qa="zz-n1"]') || !document.querySelector('#main .qa[data-qa="zz-n2"]')) out.push({ where: '备注页', kind: '备注里的问答没显示', detail: '' });
+      const n1Empty = document.querySelector('#main .qa[data-qa="zz-n1"] > details.trace > summary .tr-sum-r .tr-tools-empty');
+      if (!n1Empty || (n1Empty.textContent || '').trim() !== '未调用工具') out.push({ where: '备注页', kind: '没调用工具时右侧缺少「未调用工具」提示', detail: n1Empty ? n1Empty.textContent : 'missing' });
       // 左边够宽时放全部的目录；不够宽时问答最上面放「这一页是怎么来的」。只显示其中一个
       const vis = (el) => !!el && el.offsetParent !== null;
       const toc = document.querySelector('#stream .toc'), inl = document.querySelector('#stream .trail.inline');
