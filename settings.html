@@ -110,6 +110,263 @@ textarea { resize: vertical; min-height: 88px; line-height: 1.55; }
 .save-msg.ok { color: var(--ok); }
 .save-msg.err { color: var(--err); }
 code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-radius: 5px; background: var(--code-bg); }
+
+/* ================================================================
+   思考力度覆写：Fluent 亮色融冰 + 动态色温升温 + 全 8 档一体能量滑轨
+   ================================================================ */
+.effort-shell {
+  position: relative;
+  user-select: none;
+  margin-top: 2px;
+}
+.effort-outer-glow {
+  position: absolute;
+  inset: -3px;
+  border-radius: 16px;
+  pointer-events: none;
+  z-index: 0;
+  filter: blur(10px);
+  opacity: var(--outer-glow-opacity, 0.22);
+  background: var(--outer-glow-bg, linear-gradient(135deg, rgba(14,165,233,0.35), rgba(59,130,246,0.22), rgba(14,165,233,0.3)));
+  transition: opacity .35s ease, background .35s ease;
+}
+.effort-card {
+  position: relative;
+  z-index: 1;
+  border-radius: 13px;
+  padding: 13px 16px 12px;
+  overflow: hidden;
+  background: linear-gradient(175deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid #cbd5e1;
+  box-shadow:
+    0 8px 22px rgba(15, 23, 42, .08),
+    0 1px 3px rgba(15, 23, 42, .05),
+    inset 0 1px 0 rgba(255, 255, 255, .92);
+  transition: background .3s ease, border-color .3s ease, box-shadow .3s ease;
+}
+.effort-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.effort-head-left {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.effort-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: .01em;
+  white-space: nowrap;
+}
+.effort-status-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-height: 20px;
+}
+.effort-status-zh {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  transition: color .28s ease, text-shadow .28s ease;
+}
+.effort-status-en {
+  font-family: Georgia, "Palatino Linotype", "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  transition: color .28s ease, text-shadow .28s ease;
+}
+@keyframes statusPop {
+  0% { opacity: 0; filter: blur(5px); transform: translateY(4px) scale(.95); }
+  100% { opacity: 1; filter: blur(0); transform: translateY(0) scale(1); }
+}
+.status-anim { animation: statusPop .26s cubic-bezier(.25, .46, .45, .94); }
+
+.wire-tag {
+  font-family: var(--f-mono);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+}
+.tick-labels {
+  position: relative;
+  height: 18px;
+  margin-bottom: 6px;
+}
+.tick-label {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 600;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 0 3px;
+  transition: color .18s ease, transform .18s ease, text-shadow .2s ease;
+  white-space: nowrap;
+}
+.tick-label:hover { color: #334155; transform: translateX(-50%) translateY(-1px); }
+.tick-label.active { color: var(--tier-text, #0284c7); font-weight: 700; }
+
+.track-slot {
+  position: relative;
+  height: 36px;
+  border-radius: 10px;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+  background: linear-gradient(180deg, #0b1020 0%, #11182c 100%);
+  border: 1px solid rgba(15, 23, 42, .22);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .55), 0 1px 0 rgba(255, 255, 255, .85);
+}
+.track-slot:focus-visible {
+  outline: 2px solid var(--tier-glow, #0ea5e9);
+  outline-offset: 2px;
+}
+.track-glass-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,.09) 0%, rgba(255,255,255,0) 42%, rgba(0,0,0,.18) 100%);
+  border-radius: inherit;
+}
+.dots-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.track-dot {
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(148, 163, 184, .34);
+  transition: background .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+.track-dot.active {
+  background: #ffffff;
+  transform: translate(-50%, -50%) scale(1.25);
+  box-shadow: 0 0 8px var(--tier-glow, #0ea5e9);
+}
+.energy-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  display: block;
+}
+.point-light {
+  position: absolute;
+  top: 50%;
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .22s ease;
+}
+.track-slot.dragging .point-light,
+.track-slot:hover .point-light { opacity: .85; }
+
+.slider-thumb {
+  position: absolute;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  transform: translate(-50%, -50%) scale(1);
+  z-index: 5;
+  background: linear-gradient(155deg, #ffffff 0%, #ece7f8 52%, #d5c9ec 100%);
+  border: 1px solid rgba(255, 255, 255, .88);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, .45),
+    0 0 0 1px var(--thumb-ring, rgba(14, 165, 233, .45)),
+    0 0 14px var(--thumb-halo, rgba(14, 165, 233, .28)),
+    inset 0 1px 1px rgba(255, 255, 255, .95);
+  transition: transform .22s cubic-bezier(.34, 1.56, .64, 1), box-shadow .26s ease, opacity .25s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.slider-thumb::after {
+  content: "";
+  width: 3px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--thumb-core, #0ea5e9);
+  box-shadow: 0 0 6px var(--thumb-core-glow, transparent);
+  transition: background .25s ease, box-shadow .25s ease;
+}
+.track-slot.dragging .slider-thumb {
+  transform: translate(-50%, -50%) scale(.91);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, .55),
+    0 0 0 1.5px var(--thumb-ring, rgba(14, 165, 233, .75)),
+    0 0 24px var(--thumb-halo-strong, rgba(14, 165, 233, .65)),
+    inset 0 1px 1px rgba(255, 255, 255, .95);
+}
+.track-slot.is-auto .slider-thumb {
+  background: linear-gradient(155deg, #e0f2fe 0%, #bae6fd 55%, #7dd3fc 100%);
+}
+.effort-meta-row {
+  margin-top: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.effort-desc-mini {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: .9;
+}
+.effort-hint-mini {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+@media (prefers-color-scheme: dark) {
+  .effort-card {
+    background: linear-gradient(175deg, #1b222c 0%, #141a22 100%);
+    border-color: #303b49;
+    box-shadow:
+      0 10px 28px rgba(0, 0, 0, .42),
+      inset 0 1px 0 rgba(255, 255, 255, .07);
+  }
+  .effort-title { color: #e3e8ee; }
+  .wire-tag { background: #1c242e; border-color: #2f3a48; color: #a8b2be; }
+  .tick-label { color: #737e8a; }
+  .tick-label:hover { color: #cbd5e1; }
+  .tick-label.active { color: var(--tier-text-dark, #67e8f9); text-shadow: 0 0 8px var(--tier-glow, rgba(14,165,233,.45)); }
+  .track-slot {
+    background: linear-gradient(180deg, #070b14 0%, #0d1322 100%);
+    border-color: rgba(148, 163, 184, .18);
+    box-shadow: inset 0 2px 8px rgba(0, 0, 0, .65);
+  }
+  .effort-hint-mini { color: #8b96a3; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-anim { animation: none; }
+}
 </style>
 
 <main class="wrap">
@@ -158,19 +415,39 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
       </div>
 
       <div class="field" style="margin-top: 14px;">
-        <label for="omp-thinking">思考力度覆写（--thinking）</label>
-        <select id="omp-thinking">
-          <option value="inherit">跟随角色 / 模型默认（推荐）</option>
-          <option value="auto">auto</option>
-          <option value="max">max</option>
-          <option value="xhigh">xhigh</option>
-          <option value="high">high</option>
-          <option value="medium">medium</option>
-          <option value="low">low</option>
-          <option value="minimal">minimal</option>
-          <option value="off">off</option>
-        </select>
-        <div class="notice warn" id="low-thinking-warn" hidden>低思考力度可能导致回答里的 JSON 或 SVG 图表格式不稳定，建议保持「跟随默认」或选择 high 以上档位。</div>
+        <input type="hidden" id="omp-thinking" value="inherit">
+        <div class="effort-shell" id="effort-shell">
+          <div class="effort-outer-glow" id="effort-outer-glow"></div>
+          <div class="effort-card">
+            <div class="effort-head">
+              <div class="effort-head-left">
+                <span class="effort-title">思考力度覆写</span>
+                <span class="effort-status-wrap" id="effort-status-wrap">
+                  <span class="effort-status-zh" id="effort-status-zh">默认</span>
+                  <span class="effort-status-en" id="effort-status-en">AUTO</span>
+                </span>
+              </div>
+              <span class="wire-tag" id="effort-wire-tag">--thinking（跟随角色/模型默认）</span>
+            </div>
+
+            <div class="tick-labels" id="effort-ticks"></div>
+
+            <div class="track-slot" id="effort-track" tabindex="0" role="slider"
+                 aria-label="思考力度覆写" aria-valuemin="0" aria-valuemax="7" aria-valuenow="0">
+              <div class="dots-layer" id="effort-dots"></div>
+              <canvas class="energy-canvas" id="effort-canvas"></canvas>
+              <div class="point-light" id="effort-light"></div>
+              <div class="track-glass-sheen"></div>
+              <div class="slider-thumb" id="effort-thumb"></div>
+            </div>
+
+            <div class="effort-meta-row">
+              <span class="effort-desc-mini" id="effort-desc-mini">跟随角色 / 模型自带档位（推荐）</span>
+              <span class="effort-hint-mini">拖动、点击刻度、滚轮或 ← / → 切档</span>
+            </div>
+          </div>
+        </div>
+        <div class="notice warn" id="low-thinking-warn" hidden>低思考力度可能导致回答里的 JSON 或 SVG 图表格式不稳定，建议保持「默认」或选择高以上档位。</div>
       </div>
       <div class="notice info">只读读取本机 OMP 的 <code>modelRoles</code> 与可用模型，选中项仅存入 <code>~/.vibe-learning/settings.json</code>，绝不改写 <code>~/.omp/agent/config.yml</code>。</div>
     </section>
@@ -249,6 +526,640 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
   const CUSTOM_VAL = '__custom__';
   const LOW_LEVELS = new Set(['off', 'minimal', 'low']);
 
+  // 全 8 档一体滑轨（Fluent 亮色融冰 + 动态色温升温）
+  const EFFORT_LEVELS = [
+    {
+      value: 'inherit', zh: '默认', en: 'AUTO', tickZh: '默认',
+      wireText: '--thinking（跟随角色/模型默认）',
+      desc: '跟随角色 / 模型自带档位（推荐）',
+      lightText: '#0284c7', darkText: '#67e8f9',
+      ember: [0.06, 0.28, 0.45], mid: [0.16, 0.68, 0.92], hot: [0.88, 0.98, 1.00],
+      glowHex: '#0ea5e9',
+    },
+    {
+      value: 'off', zh: '关闭', en: 'OFF', tickZh: '关闭',
+      wireText: '--thinking off',
+      desc: '直出回答 · 不开启思维链',
+      lightText: '#64748b', darkText: '#a89cb8',
+      ember: [0.16, 0.16, 0.22], mid: [0.34, 0.36, 0.46], hot: [0.72, 0.75, 0.85],
+      glowHex: '#64748b',
+    },
+    {
+      value: 'minimal', zh: '极低', en: 'MIN', tickZh: '极低',
+      wireText: '--thinking minimal',
+      desc: '极速轻量思考 · 低延迟',
+      lightText: '#0d9488', darkText: '#5eead4',
+      ember: [0.05, 0.26, 0.32], mid: [0.14, 0.72, 0.68], hot: [0.85, 1.00, 0.96],
+      glowHex: '#14b8a6',
+    },
+    {
+      value: 'low', zh: '低', en: 'LOW', tickZh: '低',
+      wireText: '--thinking low',
+      desc: '轻量推理 · 速度优先',
+      lightText: '#0284c7', darkText: '#60a5fa',
+      ember: [0.08, 0.22, 0.50], mid: [0.22, 0.56, 0.98], hot: [0.88, 0.96, 1.00],
+      glowHex: '#3b82f6',
+    },
+    {
+      value: 'medium', zh: '中', en: 'MEDIUM', tickZh: '中',
+      wireText: '--thinking medium',
+      desc: '均衡深度 · 速度与质量平衡',
+      lightText: '#4f46e5', darkText: '#818cf8',
+      ember: [0.14, 0.16, 0.55], mid: [0.36, 0.44, 1.00], hot: [0.92, 0.95, 1.00],
+      glowHex: '#6366f1',
+    },
+    {
+      value: 'high', zh: '高', en: 'HIGH', tickZh: '高',
+      wireText: '--thinking high',
+      desc: '深度分析 · 推荐画图与原理讲解',
+      lightText: '#7c3aed', darkText: '#c084fc',
+      ember: [0.28, 0.10, 0.58], mid: [0.62, 0.32, 1.00], hot: [1.00, 0.94, 0.98],
+      glowHex: '#8b5cf6',
+    },
+    {
+      value: 'xhigh', zh: '超高', en: 'XHIGH', tickZh: '超高',
+      wireText: '--thinking xhigh',
+      desc: '高强多步推理 · 复杂体系拆解',
+      lightText: '#c026d3', darkText: '#f0abfc',
+      ember: [0.46, 0.08, 0.48], mid: [0.88, 0.28, 0.92], hot: [1.00, 0.92, 0.98],
+      glowHex: '#d946ef',
+    },
+    {
+      value: 'max', zh: '极限', en: 'MAX', tickZh: '极限',
+      wireText: '--thinking max',
+      desc: '极限超频推理 · 全算力输出',
+      lightText: '#db2777', darkText: '#f9a8d4',
+      ember: [0.55, 0.12, 0.42], mid: [0.98, 0.34, 0.62], hot: [1.00, 0.96, 0.86],
+      glowHex: '#ec4899',
+    },
+  ];
+
+  function normalizeEffortValue(val) {
+    const v = String(val || 'inherit').trim().toLowerCase();
+    if (v === 'auto' || v === 'default') return 'inherit';
+    return EFFORT_LEVELS.some((x) => x.value === v) ? v : 'inherit';
+  }
+
+  function hash2(x, y) {
+    const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+    return s - Math.floor(s);
+  }
+  function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+  function smoothstep(e0, e1, x) {
+    const t = clamp01((x - e0) / (e1 - e0));
+    return t * t * (3 - 2 * t);
+  }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  class PixelEnergyEngine {
+    constructor(canvas, cols = 56, rows = 6) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d', { alpha: true });
+      this.cols = cols;
+      this.rows = rows;
+      const n = cols * rows;
+      this.prevR = new Float32Array(n);
+      this.prevG = new Float32Array(n);
+      this.prevB = new Float32Array(n);
+      this.curR = new Float32Array(n);
+      this.curG = new Float32Array(n);
+      this.curB = new Float32Array(n);
+      this.blurHR = new Float32Array(n);
+      this.blurHG = new Float32Array(n);
+      this.blurHB = new Float32Array(n);
+      this.blurVR = new Float32Array(n);
+      this.blurVG = new Float32Array(n);
+      this.blurVB = new Float32Array(n);
+      this.hashA = new Float32Array(n);
+      this.hashB = new Float32Array(n);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const i = r * cols + c;
+          this.hashA[i] = hash2(c, r);
+          this.hashB[i] = hash2(c + 99, r + 33);
+        }
+      }
+      this.springPos = 0.0;
+      this.springVel = 0.0;
+      this.igniteStart = performance.now();
+    }
+
+    resize() {
+      const rect = this.canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.round(rect.width * dpr);
+      const h = Math.round(rect.height * dpr);
+      if (this.canvas.width !== w || this.canvas.height !== h) {
+        this.canvas.width = w;
+        this.canvas.height = h;
+      }
+    }
+
+    render(nowMs, dtSec, sliderRatio, visualCfg) {
+      this.resize();
+      const w = this.canvas.width;
+      const h = this.canvas.height;
+      if (!w || !h || !this.ctx) return;
+
+      const target = visualCfg.isAuto ? 1.0 : (visualCfg.isOff ? 0.08 : (0.12 + sliderRatio * 0.88));
+      if (this.springPos < target) {
+        const force = (target - this.springPos) * 11.0;
+        this.springVel += force * dtSec;
+        this.springVel *= Math.max(0, 1 - 0.58 * dtSec * 6);
+        this.springPos += this.springVel * dtSec;
+        if (this.springPos > target) {
+          this.springPos = target;
+          this.springVel = 0;
+        }
+      } else {
+        this.springPos = lerp(this.springPos, target, Math.min(1, dtSec * 18));
+        this.springVel = 0;
+      }
+
+      const t = nowMs * 0.001;
+      const elapsed = (nowMs - this.igniteStart) * 0.001;
+      const cols = this.cols;
+      const rows = this.rows;
+      const uSlider = this.springPos;
+
+      const [eR, eG, eB] = visualCfg.ember;
+      const [mR, mG, mB] = visualCfg.mid;
+      const [hR, hG, hB] = visualCfg.hot;
+      const speedMul = visualCfg.isMax ? 1.32 : (visualCfg.dragging ? 1.15 : 1.0);
+      const boost = visualCfg.isMax ? 1.18 : (visualCfg.dragging ? 1.12 : 1.0);
+
+      for (let r = 0; r < rows; r++) {
+        const uvY = (r + 0.5) / rows;
+        const vy = Math.abs(uvY - 0.5) * 2.0;
+        const vf = Math.pow(Math.max(1.0 - vy * vy * 0.42, 0.0), 0.72);
+        for (let c = 0; c < cols; c++) {
+          const idx = r * cols + c;
+          const uvX = (c + 0.5) / cols;
+          const h1 = this.hashA[idx];
+          const h2 = this.hashB[idx];
+
+          if (visualCfg.isAuto) {
+            const decayR = this.prevR[idx] * 0.86;
+            const decayG = this.prevG[idx] * 0.86;
+            const decayB = this.prevB[idx] * 0.86;
+            const scanX = Math.sin(t * 1.35) * 0.42 + 0.5;
+            const wave = Math.exp(-Math.pow((uvX - scanX) * 5.2, 2.0));
+            const shimmer = 0.5 + 0.5 * Math.sin(uvX * 14.0 - t * 3.2 + h1 * 6.28);
+            const spark = h2 > 0.86 ? (0.5 + 0.5 * Math.sin(t * 7.0 + h1 * 18.0)) * 0.35 : 0;
+            const energy = (0.09 + wave * 0.48 + shimmer * 0.12 + spark) * vf;
+            const mix = clamp01(wave * 0.85 + 0.15);
+            const cR = lerp(eR, mR, mix) * energy + hR * Math.pow(wave, 3.0) * 0.32;
+            const cG = lerp(eG, mG, mix) * energy + hG * Math.pow(wave, 3.0) * 0.32;
+            const cB = lerp(eB, mB, mix) * energy + hB * Math.pow(wave, 3.0) * 0.32;
+            this.curR[idx] = Math.min(decayR + cR * 0.35, 1.3);
+            this.curG[idx] = Math.min(decayG + cG * 0.35, 1.3);
+            this.curB[idx] = Math.min(decayB + cB * 0.35, 1.3);
+            continue;
+          }
+
+          if (visualCfg.isOff) {
+            const breathe = 0.05 + 0.03 * Math.sin(t * 1.8 + h1 * 6.28);
+            const nearLeft = smoothstep(0.28, 0.0, uvX);
+            const base = breathe * nearLeft * vf;
+            this.curR[idx] = this.prevR[idx] * 0.82 + mR * base;
+            this.curG[idx] = this.prevG[idx] * 0.82 + mG * base;
+            this.curB[idx] = this.prevB[idx] * 0.82 + mB * base;
+            continue;
+          }
+
+          const fadeMask = smoothstep(0.0, 0.24, uvX);
+          const decayR = this.prevR[idx] * 0.88 * (0.35 + 0.65 * fadeMask);
+          const decayG = this.prevG[idx] * 0.88 * (0.35 + 0.65 * fadeMask);
+          const decayB = this.prevB[idx] * 0.88 * (0.35 + 0.65 * fadeMask);
+
+          const intensity = smoothstep(0.0, 0.18, uSlider) * lerp(0.16, 1.0, Math.pow(uSlider, 0.55));
+          const cellDelay = h1 * 0.75;
+          const cellAge = Math.max(elapsed - cellDelay, 0.0);
+          const ignited = cellAge > 0.001 ? 1.0 : 0.0;
+          const cellSpd = 0.85 + h1 * 0.32;
+          const eased = 1.0 - Math.pow(1.0 - clamp01(cellAge / 1.8), 3.0);
+          const dist = eased * uSlider * cellSpd * ignited;
+          const cellOff = (h1 - 0.5) * 0.05;
+          const front = Math.max(uSlider - dist - cellOff, 0.01);
+          const tail = Math.max(uSlider - front, 0.001);
+
+          const inZ = (uvX >= front - 0.004 && uvX <= uSlider + 0.006) ? 1.0 : 0.0;
+          const dn = clamp01(Math.max(uSlider - uvX, 0.0) / tail);
+          let bright = Math.pow(1.0 - dn, 0.62);
+          bright = Math.max(bright, 0.06 * ignited) * inZ;
+          bright *= 1.0 - smoothstep(0.92, 1.05, dn);
+
+          const es = lerp(0.22, 0.56, Math.min(elapsed / 0.8, 1.0));
+          const ts = lerp(0.85, 1.0, Math.min(elapsed / 1.2, 1.0)) * speedMul;
+
+          const f1 = Math.sin(uvX * 28.0 + t * 14.0 * ts + h1 * 6.28);
+          const f2 = Math.sin(uvX * 16.0 + t * 7.5 * ts + h1 * 3.14);
+          const f3 = Math.sin(uvX * 48.0 + t * 23.0 * ts + h1 * 10.0);
+          const flame = smoothstep(0.08, 0.92, (f1 + f2 * 0.5 + f3 * 0.25) * 0.35 + 0.5);
+
+          const r1 = Math.sin(dn * 15.0 - t * 5.0 * ts + h1 * 3.0);
+          const r2 = Math.sin(dn * 7.5 - t * 2.5 * ts + h1 * 5.0);
+          let rhythm = smoothstep(-0.15, 0.55, r1) * (r2 * 0.5 + 0.5);
+          rhythm = Math.pow(Math.max(rhythm, 0.0), 1.2);
+
+          const avgSpd = dist / Math.max(cellAge, 0.001);
+          const age = Math.max(cellAge - Math.max(uSlider - uvX, 0.0) / Math.max(avgSpd, 0.001), 0.0);
+          const flash = Math.exp(-age * 3.4);
+
+          const spRaw = t * (0.42 + h1 * 0.18) * speedMul + h1 * 7.0;
+          const sp = spRaw - Math.floor(spRaw);
+          const sX = uSlider - sp * tail;
+          const sY = 0.5 + Math.sin(sp * 11.0 + h1 * 6.28) * 0.32;
+          const spark = smoothstep(0.032, 0.0, Math.abs(uvX - sX))
+            * smoothstep(0.24, 0.0, Math.abs(uvY - sY))
+            * (1.0 - sp) * (1.0 - sp) * es;
+
+          const twinklePhase = Math.sin(t * (3.2 + h2 * 5.0) * speedMul + h1 * 24.0);
+          const starCell = (inZ > 0 && h2 > 0.78 && twinklePhase > 0.72)
+            ? Math.pow((twinklePhase - 0.72) / 0.28, 1.8) * (0.35 + 0.65 * (1.0 - dn * 0.6)) * intensity
+            : 0.0;
+
+          let energy = bright * vf * (flame * 0.44 + rhythm * 0.38)
+            + flash * bright * vf * 0.48
+            + spark * 0.85 * inZ;
+          energy *= es * intensity * boost;
+
+          const edgeBase = Math.exp(-Math.pow((uvX - front) * 16.0, 2.0));
+          const ef1 = Math.sin(uvX * 42.0 + t * 18.0 * ts + h1 * 6.28) * 0.5 + 0.5;
+          const ef2 = Math.sin(uvX * 26.0 + t * 10.0 * ts + h1 * 3.14) * 0.5 + 0.5;
+          const edge = edgeBase * (0.25 + ef1 * ef2 * 1.4) * 1.35 * intensity * es;
+
+          const leadD = front - uvX;
+          const leadZone = smoothstep(0.08, 0.0, leadD) * (leadD >= 0 ? 1.0 : 0.0) * vf;
+          const leadF = Math.sin(leadD * 90.0 + t * 18.0 * ts + h2 * 6.28) * 0.5 + 0.5;
+          const leadSpark = leadZone * (h2 > 0.6 ? 1.0 : 0.0) * leadF * intensity * es * 0.55;
+
+          const total = energy + edge + leadSpark;
+          const temp = 1.0 - dn;
+          const hotMix = Math.pow(temp, 3.8);
+
+          let cR = lerp(lerp(eR, mR, temp), hR, hotMix) * total;
+          let cG = lerp(lerp(eG, mG, temp), hG, hotMix) * total;
+          let cB = lerp(lerp(eB, mB, temp), hB, hotMix) * total;
+
+          cR += hR * starCell * 0.65;
+          cG += hG * starCell * 0.65;
+          cB += hB * starCell * 0.65;
+
+          const pulse = Math.sin(t * 3.0 * speedMul) * 0.14 + 1.0;
+          const core = Math.exp(-Math.pow((uvX - uSlider) * 14.0, 2.0));
+          const aura = Math.exp(-Math.pow((uvX - uSlider) * 3.6, 2.0));
+          cR += (hR * core * 1.55 * pulse + mR * aura * 0.16) * intensity * es * boost;
+          cG += (hG * core * 1.55 * pulse + mG * aura * 0.16) * intensity * es * boost;
+          cB += (hB * core * 1.55 * pulse + mB * aura * 0.16) * intensity * es * boost;
+
+          const leftSoft = 0.25 + 0.75 * fadeMask;
+          this.curR[idx] = Math.min(decayR + cR * leftSoft, 1.55);
+          this.curG[idx] = Math.min(decayG + cG * leftSoft, 1.55);
+          this.curB[idx] = Math.min(decayB + cB * leftSoft, 1.55);
+        }
+      }
+
+      // Pass 2: 可分离 Bloom 模糊
+      const w0 = 0.34, w1 = 0.24, w2 = 0.09;
+      for (let r = 0; r < rows; r++) {
+        const rowOff = r * cols;
+        for (let c = 0; c < cols; c++) {
+          let sr = 0, sg = 0, sb = 0;
+          const addSample = (cc, weight) => {
+            const k = rowOff + (cc < 0 ? 0 : (cc >= cols ? cols - 1 : cc));
+            const rr = this.curR[k], gg = this.curG[k], bb = this.curB[k];
+            if (rr * 0.2126 + gg * 0.7152 + bb * 0.0722 >= 0.24) {
+              sr += rr * weight; sg += gg * weight; sb += bb * weight;
+            }
+          };
+          addSample(c, w0);
+          addSample(c - 1, w1); addSample(c + 1, w1);
+          addSample(c - 2, w2); addSample(c + 2, w2);
+          const i = rowOff + c;
+          this.blurHR[i] = sr; this.blurHG[i] = sg; this.blurHB[i] = sb;
+        }
+      }
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          let sr = 0, sg = 0, sb = 0;
+          const addV = (rrIdx, weight) => {
+            const rr = rrIdx < 0 ? 0 : (rrIdx >= rows ? rows - 1 : rrIdx);
+            const k = rr * cols + c;
+            sr += this.blurHR[k] * weight; sg += this.blurHG[k] * weight; sb += this.blurHB[k] * weight;
+          };
+          addV(r, 0.42);
+          addV(r - 1, 0.29); addV(r + 1, 0.29);
+          const i = r * cols + c;
+          this.blurVR[i] = sr; this.blurVG[i] = sg; this.blurVB[i] = sb;
+        }
+      }
+
+      this.prevR.set(this.curR);
+      this.prevG.set(this.curG);
+      this.prevB.set(this.curB);
+
+      // Pass 3: Tone-Mapping 合成像素方阵
+      const ctx = this.ctx;
+      ctx.clearRect(0, 0, w, h);
+      const cellW = w / cols;
+      const cellH = h / rows;
+      const gap = Math.max(1, Math.round(Math.min(cellW, cellH) * 0.14));
+      const drawW = Math.max(1, cellW - gap);
+      const drawH = Math.max(1, cellH - gap);
+      const radius = Math.min(2.2, drawW * 0.22);
+      const clipPos = visualCfg.isAuto ? 1.05 : sliderRatio;
+
+      for (let r = 0; r < rows; r++) {
+        const py = r * cellH + gap * 0.5;
+        for (let c = 0; c < cols; c++) {
+          const uvX = (c + 0.5) / cols;
+          const mask = visualCfg.isAuto ? 1.0 : (1.0 - smoothstep(clipPos - 0.015, clipPos + 0.025, uvX));
+          const i = r * cols + c;
+          const px = c * cellW + gap * 0.5;
+          if (mask <= 0.005) {
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.045)';
+            ctx.fillRect(px, py, drawW, drawH);
+            continue;
+          }
+          const sR = this.curR[i], sG = this.curG[i], sB = this.curB[i];
+          const gR = this.blurVR[i], gG = this.blurVG[i], gB = this.blurVB[i];
+          const outR = (1.0 - Math.exp(-(sR + gR * 1.15 + sR * gR * 0.35) * 1.25)) * mask;
+          const outG = (1.0 - Math.exp(-(sG + gG * 1.15 + sG * gG * 0.35) * 1.25)) * mask;
+          const outB = (1.0 - Math.exp(-(sB + gB * 1.15 + sB * gB * 0.35) * 1.25)) * mask;
+          if (outR * 0.299 + outG * 0.587 + outB * 0.114 < 0.02) {
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.05)';
+            ctx.fillRect(px, py, drawW, drawH);
+            continue;
+          }
+          ctx.fillStyle = `rgb(${Math.min(255, Math.round(outR * 255))},${Math.min(255, Math.round(outG * 255))},${Math.min(255, Math.round(outB * 255))})`;
+          if (radius > 0.8 && ctx.roundRect) {
+            ctx.beginPath();
+            ctx.roundRect(px, py, drawW, drawH, radius);
+            ctx.fill();
+          } else {
+            ctx.fillRect(px, py, drawW, drawH);
+          }
+        }
+      }
+    }
+  }
+
+  class EffortSliderControl {
+    constructor(onChange) {
+      this.onChange = onChange;
+      this.shellEl = $('effort-shell');
+      this.glowEl = $('effort-outer-glow');
+      this.trackEl = $('effort-track');
+      this.ticksEl = $('effort-ticks');
+      this.dotsEl = $('effort-dots');
+      this.thumbEl = $('effort-thumb');
+      this.lightEl = $('effort-light');
+      this.statusWrapEl = $('effort-status-wrap');
+      this.statusZhEl = $('effort-status-zh');
+      this.statusEnEl = $('effort-status-en');
+      this.wireTagEl = $('effort-wire-tag');
+      this.descMiniEl = $('effort-desc-mini');
+      this.hiddenEl = $('omp-thinking');
+      this.thumbWidth = 28;
+      this.engine = new PixelEnergyEngine($('effort-canvas'), 56, 6);
+
+      this.value = 'inherit';
+      this.dragging = false;
+      this.rawPos = 0;
+      this.displayPos = 0;
+      this.snapTarget = 0;
+      this.snapVel = 0;
+      this.lastKey = '';
+
+      this.buildTicks();
+      this.bindEvents();
+      this.setValue('inherit', { snap: true, user: false });
+      this.startLoop();
+    }
+
+    posToCss(ratio) {
+      const half = this.thumbWidth / 2;
+      return `calc(${half}px + ${ratio.toFixed(5)} * (100% - ${this.thumbWidth}px))`;
+    }
+
+    buildTicks() {
+      this.ticksEl.innerHTML = '';
+      this.dotsEl.innerHTML = '';
+      EFFORT_LEVELS.forEach((lv, idx) => {
+        const ratio = idx / (EFFORT_LEVELS.length - 1);
+        const leftCss = this.posToCss(ratio);
+
+        const label = document.createElement('span');
+        label.className = 'tick-label';
+        label.style.left = leftCss;
+        label.textContent = lv.tickZh;
+        label.dataset.val = lv.value;
+        label.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.setValue(lv.value, { snap: false, user: true });
+        });
+        this.ticksEl.appendChild(label);
+
+        const dot = document.createElement('span');
+        dot.className = 'track-dot';
+        dot.style.left = leftCss;
+        dot.dataset.val = lv.value;
+        this.dotsEl.appendChild(dot);
+      });
+    }
+
+    clientXToRatio(clientX) {
+      const rect = this.trackEl.getBoundingClientRect();
+      const half = this.thumbWidth / 2;
+      const usable = Math.max(1, rect.width - this.thumbWidth);
+      return clamp01((clientX - rect.left - half) / usable);
+    }
+
+    ratioToLevel(ratio) {
+      const idx = Math.round(ratio * (EFFORT_LEVELS.length - 1));
+      return { level: EFFORT_LEVELS[idx], idx, snappedRatio: idx / (EFFORT_LEVELS.length - 1) };
+    }
+
+    bindEvents() {
+      this.trackEl.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.trackEl.focus();
+        this.dragging = true;
+        this.trackEl.classList.add('dragging');
+        this.trackEl.setPointerCapture(e.pointerId);
+        const ratio = this.clientXToRatio(e.clientX);
+        this.rawPos = ratio;
+        this.displayPos = ratio;
+        this.snapTarget = ratio;
+        const { level } = this.ratioToLevel(ratio);
+        this.setValue(level.value, { snap: false, user: true, fromDrag: true });
+        this.updateThumbDom(ratio);
+      });
+
+      this.trackEl.addEventListener('pointermove', (e) => {
+        if (!this.dragging) return;
+        const ratio = this.clientXToRatio(e.clientX);
+        this.rawPos = ratio;
+        this.displayPos = ratio;
+        this.snapTarget = ratio;
+        const { level } = this.ratioToLevel(ratio);
+        if (level.value !== this.value) {
+          this.setValue(level.value, { snap: false, user: true, fromDrag: true });
+        }
+        this.updateThumbDom(ratio);
+      });
+
+      const endDrag = () => {
+        if (!this.dragging) return;
+        this.dragging = false;
+        this.trackEl.classList.remove('dragging');
+        const { level, snappedRatio } = this.ratioToLevel(this.rawPos);
+        this.snapTarget = snappedRatio;
+        this.setValue(level.value, { snap: false, user: true });
+      };
+      this.trackEl.addEventListener('pointerup', endDrag);
+      this.trackEl.addEventListener('pointercancel', endDrag);
+
+      this.trackEl.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        this.step(e.deltaY < 0 ? 1 : -1);
+      }, { passive: false });
+
+      this.trackEl.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); this.step(1); }
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); this.step(-1); }
+        else if (e.key === 'Home') { e.preventDefault(); this.setValue(EFFORT_LEVELS[0].value, { snap: false, user: true }); }
+        else if (e.key === 'End') { e.preventDefault(); this.setValue(EFFORT_LEVELS[EFFORT_LEVELS.length - 1].value, { snap: false, user: true }); }
+      });
+
+      const darkMq = window.matchMedia?.('(prefers-color-scheme: dark)');
+      darkMq?.addEventListener?.('change', () => this.applyVisuals());
+    }
+
+    step(delta) {
+      const idx = Math.max(0, EFFORT_LEVELS.findIndex((x) => x.value === this.value));
+      const nextIdx = Math.max(0, Math.min(EFFORT_LEVELS.length - 1, idx + delta));
+      this.setValue(EFFORT_LEVELS[nextIdx].value, { snap: false, user: true });
+    }
+
+    getLevel() {
+      return EFFORT_LEVELS.find((x) => x.value === this.value) || EFFORT_LEVELS[0];
+    }
+
+    setValue(rawVal, { snap = false, user = false, fromDrag = false } = {}) {
+      const val = normalizeEffortValue(rawVal);
+      const changed = val !== this.value;
+      this.value = val;
+      this.hiddenEl.value = val;
+
+      const idx = Math.max(0, EFFORT_LEVELS.findIndex((x) => x.value === val));
+      const ratio = idx / (EFFORT_LEVELS.length - 1);
+      this.trackEl.setAttribute('aria-valuenow', String(idx));
+      this.trackEl.setAttribute('aria-valuetext', `${EFFORT_LEVELS[idx].zh} (${EFFORT_LEVELS[idx].en})`);
+
+      if (!fromDrag) {
+        this.snapTarget = ratio;
+        if (snap) {
+          this.displayPos = ratio;
+          this.rawPos = ratio;
+          this.snapVel = 0;
+        }
+      }
+      this.applyVisuals();
+      if (user && (changed || !fromDrag)) this.onChange(val);
+    }
+
+    applyVisuals() {
+      const lv = this.getLevel();
+      const isDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+      const statusColor = isDark ? lv.darkText : lv.lightText;
+      const isHigh = lv.value === 'high' || lv.value === 'xhigh' || lv.value === 'max';
+
+      if (this.lastKey !== lv.value) {
+        this.lastKey = lv.value;
+        this.statusZhEl.textContent = lv.zh;
+        this.statusEnEl.textContent = lv.en;
+        this.statusWrapEl.classList.remove('status-anim');
+        void this.statusWrapEl.offsetWidth;
+        this.statusWrapEl.classList.add('status-anim');
+      }
+      this.statusZhEl.style.color = statusColor;
+      this.statusEnEl.style.color = statusColor;
+      const shadow = isHigh ? (isDark ? `0 0 12px ${lv.glowHex}` : `0 0 10px ${lv.glowHex}44`) : 'none';
+      this.statusZhEl.style.textShadow = shadow;
+      this.statusEnEl.style.textShadow = shadow;
+
+      this.wireTagEl.textContent = lv.wireText;
+      this.descMiniEl.textContent = lv.desc;
+      this.descMiniEl.style.color = statusColor;
+
+      this.shellEl.style.setProperty('--tier-text', lv.lightText);
+      this.shellEl.style.setProperty('--tier-text-dark', lv.darkText);
+      this.shellEl.style.setProperty('--tier-glow', lv.glowHex);
+      this.trackEl.classList.toggle('is-auto', lv.value === 'inherit');
+      this.trackEl.style.setProperty('--thumb-ring', `${lv.glowHex}88`);
+      this.trackEl.style.setProperty('--thumb-halo', `${lv.glowHex}48`);
+      this.trackEl.style.setProperty('--thumb-halo-strong', `${lv.glowHex}aa`);
+      this.trackEl.style.setProperty('--thumb-core', lv.glowHex);
+      this.trackEl.style.setProperty('--thumb-core-glow', `${lv.glowHex}99`);
+      this.lightEl.style.background = `radial-gradient(circle, ${lv.glowHex}52 0%, ${lv.glowHex}18 35%, transparent 70%)`;
+
+      const glowOpacity = isDark
+        ? (isHigh ? 0.52 : (lv.value === 'off' ? 0.12 : 0.28))
+        : (isHigh ? 0.34 : (lv.value === 'off' ? 0.08 : 0.2));
+      this.glowEl.style.setProperty('--outer-glow-opacity', String(glowOpacity));
+      this.glowEl.style.setProperty('--outer-glow-bg', `linear-gradient(135deg, ${lv.glowHex}66, #3b82f633, ${lv.glowHex}55)`);
+
+      this.ticksEl.querySelectorAll('.tick-label').forEach((el) => el.classList.toggle('active', el.dataset.val === lv.value));
+      this.dotsEl.querySelectorAll('.track-dot').forEach((el) => el.classList.toggle('active', el.dataset.val === lv.value));
+      this.updateThumbDom(this.displayPos);
+    }
+
+    updateThumbDom(ratio) {
+      const leftCss = this.posToCss(ratio);
+      this.thumbEl.style.left = leftCss;
+      this.lightEl.style.left = leftCss;
+    }
+
+    startLoop() {
+      let lastTime = performance.now();
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const stepFrame = (now) => {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        if (!document.hidden) {
+          if (!this.dragging) {
+            const diff = this.snapTarget - this.displayPos;
+            if (Math.abs(diff) > 0.0005 || Math.abs(this.snapVel) > 0.001) {
+              const acc = diff * 240 - this.snapVel * 20;
+              this.snapVel += acc * dt;
+              this.displayPos = clamp01(this.displayPos + this.snapVel * dt);
+              this.updateThumbDom(this.displayPos);
+            } else if (this.displayPos !== this.snapTarget) {
+              this.displayPos = this.snapTarget;
+              this.snapVel = 0;
+              this.updateThumbDom(this.displayPos);
+            }
+          }
+          const lv = this.getLevel();
+          this.engine.render(reduced ? 0 : now, dt, this.displayPos, {
+            ember: lv.ember,
+            mid: lv.mid,
+            hot: lv.hot,
+            isAuto: lv.value === 'inherit',
+            isOff: lv.value === 'off',
+            isMax: lv.value === 'max' || lv.value === 'xhigh',
+            dragging: this.dragging,
+          });
+        }
+        requestAnimationFrame(stepFrame);
+      };
+      requestAnimationFrame(stepFrame);
+    }
+  }
+
   let state = {
     isLoopback: true,
     page: 0,
@@ -283,6 +1194,12 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
   function updateLowThinkingWarn() {
     $('low-thinking-warn').hidden = !LOW_LEVELS.has($('omp-thinking').value);
   }
+
+  const effortSlider = new EffortSliderControl(() => {
+    updateLowThinkingWarn();
+    state.dirty = true;
+    setStatus('');
+  });
 
   function updateBackendVisuals() {
     const b = $('backend').value;
@@ -379,7 +1296,7 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
 
     $('backend').value = state.settings.backend || 'auto';
     $('tool-mode').value = state.settings.toolMode || 'learn';
-    $('omp-thinking').value = state.settings.omp?.thinking || 'inherit';
+    effortSlider.setValue(state.settings.omp?.thinking || 'inherit', { snap: true, user: false });
     $('claude-model').value = state.settings.claude?.model || 'opus';
     $('claude-effort').value = state.settings.claude?.effort || 'high';
     $('learner').value = d.learner || '';
@@ -447,7 +1364,6 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
     if ($('omp-prepare-select').value === CUSTOM_VAL) $('omp-prepare-custom').focus();
     state.dirty = true;
   });
-  $('omp-thinking').addEventListener('change', () => { updateLowThinkingWarn(); state.dirty = true; });
   $('backend').addEventListener('change', () => { updateBackendVisuals(); state.dirty = true; });
   $('settings-form').addEventListener('input', () => { state.dirty = true; setStatus(''); });
   $('btn-refresh').addEventListener('click', () => loadCatalog(true));
