@@ -5,7 +5,7 @@
 | 文件 | 谁写 | 内容 |
 |---|---|---|
 | `profile.json` | 学习者（可选） | `{"learner": "学习者是谁、喜欢怎么学"}`，新开的项目都带上这段；没有就用默认的 |
-| `settings.json` | 学习者（可选） | 可选配置：`{"readAnywhere": true}`（让页面上的 AI 读整台电脑文件）、`{"host": "0.0.0.0", "trustedHosts": ["100.64.0.0/10", "*.ts.net"]}`（配置虚拟局域网监听地址与可信 CIDR/IP/域名）、`{"autoTrustEasyTier": false}`（关闭 EasyTier 虚拟网卡自动检测与信任，默认开启） |
+| `settings.json` | 学习者或 `/_settings/` 网页 | 应用配置：AI 后端（`backend`: `auto`/`omp`/`claude`）、OMP 回答与开题模型/角色（`omp.askModel`/`omp.prepareModel`/`omp.thinking`）、Claude 参数（`claude.model`/`claude.effort`）、工具模式（`toolMode`: `learn`/`local`/`none`）、`readAnywhere`（仅本机浏览器可改）、以及 `host` / `trustedHosts` / `autoTrustEasyTier`（网络配置不经网页修改）。绝不改写 `~/.omp/agent/config.yml` 或 `~/.claude/settings.json` |
 | `server.log` | 服务 | 日志 |
 | `<slug>/topic.json` | 首页开项目时服务写，后台开题再补全 | 项目名、学习者、资料在哪、底稿、起步问题 |
 | `<slug>/data/qa/<id>.json` | 页面写 | 一次问答 |
@@ -18,6 +18,30 @@
 学习页不再生成 `index.html`：服务每次打开都用 `template.html` 现场生成。以前留下的 `index.html`、`meta.json` 没用了，留着不影响。
 
 学习者的问答和资料，不改不删，除非学习者要求。改数据前先看清每个文件是谁写的，学习者可能刚在页面上问过。
+
+## settings.json
+
+```jsonc
+{
+  "backend": "auto",                  // auto（默认：OMP 优先，未装 OMP 自动回退 Claude）| omp | claude
+  "toolMode": "learn",                // learn（读写 files/ + 联网）| local（仅本地只读，禁联网禁写）| none（纯问答无工具）
+  "readAnywhere": false,              // 允许读取整台电脑的文件；在 /_settings/ 中仅限本机 127.0.0.1 / ::1 浏览器修改
+  "omp": {
+    "askModel": "@default",           // 回答问题用的 OMP 角色（@default/@slow 等）或具体模型选择器（provider/model[:thinking]）
+    "prepareModel": "@smol",          // 后台开题用的 OMP 角色或具体模型（没有 @smol 时自动回退 @default）
+    "thinking": "inherit"             // inherit（跟随角色/模型默认，推荐）| off | minimal | low | medium | high | xhigh | max | auto
+  },
+  "claude": {
+    "model": "opus",                  // Claude Code 备用引擎模型
+    "effort": "high"                  // Claude Code 思考力度：low | medium | high | max | xhigh
+  },
+  "host": "127.0.0.1",                // 仅手工编辑：监听地址（不经 /_settings/ 网页修改）
+  "trustedHosts": [],                 // 仅手工编辑：虚拟局域网可信 CIDR / IP / 域名（不经 /_settings/ 网页修改）
+  "autoTrustEasyTier": true           // 仅手工编辑：自动监听并信任本机 EasyTier 虚拟网卡
+}
+```
+
+Vibe Learning 对 `~/.omp/agent/config.yml` 和 `~/.claude/settings.json` 严格保持**只读**，网页设置页写入的所有配置只落在 `~/.vibe-learning/settings.json` 和 `~/.vibe-learning/profile.json`。
 
 ## topic.json
 

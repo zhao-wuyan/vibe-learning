@@ -321,12 +321,16 @@ const runner = `<script>
       const st = layer();
       if (st && layerShown(st) !== '亮亮暗') out.push({ where: '一张图分几页亮', kind: '页面重画后没停在翻到的那一页', detail: layerShown(st) });
       saysKept('标记以后');
+      const settingsLink = document.querySelector('header.top a[href="/_settings/"]');
+      if (!settingsLink || settingsLink.offsetParent === null) out.push({ where: '顶栏', kind: '顶栏缺少可见的设置页链接（/_settings/）', detail: '' });
       const bar = document.getElementById('selbar');
       if (bar.hidden) { out.push({ where: '选中', kind: '在图里选中文字后没出工具条', detail: '' }); return; }
-      bar.querySelector('[data-sb="note"]').click();
-      saysKept('点「问 Claude」以后');
+      const noteBtn = bar.querySelector('[data-sb="note"]');
+      if (!noteBtn || /claude/i.test(noteBtn.textContent || '')) out.push({ where: '选中', kind: '追问按钮文案不应硬编码 Claude', detail: noteBtn ? noteBtn.textContent : 'missing' });
+      noteBtn.click();
+      saysKept('点「追问」以后');
       const card = document.querySelector('#rail .card.on');
-      if (!card || !card.querySelector('.card-input') || document.activeElement !== card.querySelector('.card-input')) out.push({ where: '选中', kind: '点「问 Claude」后侧栏没出新备注、或输入框没聚焦', detail: '' });
+      if (!card || !card.querySelector('.card-input') || document.activeElement !== card.querySelector('.card-input')) out.push({ where: '选中', kind: '点「追问」后侧栏没出新备注、或输入框没聚焦', detail: '' });
       if (cardsOverlap()) out.push({ where: '选中', kind: '新备注和别的卡片叠在一起', detail: '' });
       // 单击侧栏的卡片：展开成整页
       const c1 = document.querySelector('#rail .card[data-t="zz-t1"]');

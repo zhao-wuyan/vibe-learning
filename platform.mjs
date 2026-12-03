@@ -325,10 +325,12 @@ function pathEntries(env) {
 }
 
 // 解析 npm / pnpm / yarn / Volta 等在 Windows 上生成的 .cmd 包装脚本，找到真正要交给 node 执行的 .js 入口。
-function resolveCmdShim(shimPath) {
+function resolveCmdShim(shimPath, standardRelPath = path.join('node_modules', '@anthropic-ai', 'claude-code', 'cli.js')) {
   const dir = path.dirname(shimPath);
-  const standard = path.join(dir, 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js');
-  if (isFile(standard)) return standard;
+  if (standardRelPath) {
+    const standard = path.join(dir, standardRelPath);
+    if (isFile(standard)) return standard;
+  }
   let text = '';
   try { text = fs.readFileSync(shimPath, 'utf8'); } catch { return null; }
   const patterns = [
@@ -379,7 +381,7 @@ export function claudeCommand(env = process.env) {
     if (/\.(?:c|m)?js$/i.test(file)) return { file: process.execPath, args: [file] };
     if (IS_WIN && /\.(?:cmd|bat)$/i.test(file)) {
       // 不经 cmd.exe 调 shim，避免中文、空格和 & % ^ 等元字符破坏参数
-      const cli = resolveCmdShim(file);
+      const cli = resolveCmdShim(file, path.join('node_modules', '@anthropic-ai', 'claude-code', 'cli.js'));
       if (cli) return { file: process.execPath, args: [cli] };
       if (override) {
         const e = new Error(`VIBE_LEARNING_CLAUDE 指向的脚本找不到对应的 cli.js：${file}`);
@@ -405,6 +407,120 @@ export function spawnClaude(args, options = {}) {
 export function claudeSync(args, options = {}) {
   const command = claudeCommand(options.env);
   return execFileSync(command.file, [...command.args, ...args], { windowsHide: true, ...options });
+}
+
+// ---------- OMP（oh-my-pi）发现与双后端解析 ----------
+
+export function ompCommand(env = process.env) {
+  const override = env.VIBE_LEARNING_OMP;
+  const dirs = pathEntries(env);
+  const candidates = override
+    ? [override]
+    : IS_WIN
+      ? [
+          ...dirs.flatMap((d) => [path.join(d, 'omp.exe'), path.join(d, 'omp.cmd')]),
+          env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'mise', 'shims', 'omp.exe') : '',
+          path.join(os.homedir(), '.local', 'bin', 'omp.exe'),
+          path.join(os.homedir(), '.bun', 'bin', 'omp.exe'),
+          env.APPDATA ? path.join(env.APPDATA, 'npm', 'omp.cmd') : '',
+        ].filter(Boolean)
+      : [
+          ...dirs.map((d) => path.join(d, 'omp')),
+          path.join(os.homedir(), '.local', 'bin', 'omp'),
+          path.join(os.homedir(), '.bun', 'bin', 'omp'),
+          path.join(os.homedir(), '.local', 'share', 'mise', 'shims', 'omp'),
+          '/opt/homebrew/bin/omp',
+          '/usr/local/bin/omp',
+          '/usr/bin/omp',
+        ];
+
+  const seen = new Set();
+  for (const file of candidates) {
+    const norm = IS_WIN ? file.toLowerCase() : file;
+    if (seen.has(norm)) continue;
+    seen.add(norm);
+    if (!isFile(file)) continue;
+    if (/\.(?:c|m)?js$/i.test(file)) return { file: process.execPath, args: [file] };
+    if (IS_WIN && /\.(?:cmd|bat)$/i.test(file)) {
+      const cli = resolveCmdShim(file, path.join('node_modules', '@oh-my-pi', 'pi-coding-agent', 'dist', 'cli.js'));
+      if (cli) return { file: process.execPath, args: [cli] };
+      if (override) {
+        const e = new Error(`VIBE_LEARNING_OMP 指向的脚本找不到对应的入口脚本：${file}`);
+        e.code = 'ENOENT';
+        throw e;
+      }
+      continue;
+    }
+    return { file, args: [] };
+  }
+  const e = new Error(IS_WIN
+    ? '找不到可运行的 OMP（omp 命令）。请先安装 oh-my-pi，或用环境变量 VIBE_LEARNING_OMP 指定 omp.exe 的完整路径。'
+    : '找不到可运行的 OMP（omp 命令）。请先安装 oh-my-pi，或用环境变量 VIBE_LEARNING_OMP 指定可执行文件路径。');
+  e.code = 'ENOENT';
+  throw e;
+}
+
+export function spawnOmp(args, options = {}) {
+  const command = ompCommand(options.env);
+  return spawn(command.file, [...command.args, ...args], { ...options, windowsHide: true });
+}
+
+export function ompSync(args, options = {}) {
+  const command = ompCommand(options.env);
+  return execFileSync(command.file, [...command.args, ...args], { windowsHide: true, ...options });
+}
+
+export function ompExec(args, options = {}) {
+  const command = ompCommand(options.env);
+  return new Promise((resolve, reject) => {
+    execFile(
+      command.file,
+      [...command.args, ...args],
+      { encoding: 'utf8', windowsHide: true, timeout: 20000, maxBuffer: 10 * 1024 * 1024, ...options },
+      (err, stdout, stderr) => {
+        if (err) {
+          err.stdout = stdout;
+          err.stderr = stderr;
+          reject(err);
+          return;
+        }
+        resolve(stdout);
+      },
+    );
+  });
+}
+
+export function detectAvailableBackends(env = process.env) {
+  let omp = false;
+  let claude = false;
+  try { ompCommand(env); omp = true; } catch { /* 未安装 */ }
+  try { claudeCommand(env); claude = true; } catch { /* 未安装 */ }
+  return { omp, claude };
+}
+
+export function resolveBackend(preference = 'auto', env = process.env) {
+  const pref = String(preference || 'auto').trim().toLowerCase();
+  if (pref === 'omp') {
+    ompCommand(env);
+    return 'omp';
+  }
+  if (pref === 'claude') {
+    claudeCommand(env);
+    return 'claude';
+  }
+  // auto：OMP 优先，未安装 OMP 时自动回退 Claude Code
+  try {
+    ompCommand(env);
+    return 'omp';
+  } catch { /* 继续尝试 claude */ }
+  try {
+    claudeCommand(env);
+    return 'claude';
+  } catch {
+    const e = new Error('找不到 OMP（omp）或 Claude Code（claude）命令。请先安装任一 CLI 并登录后再试。');
+    e.code = 'ENOENT';
+    throw e;
+  }
 }
 
 // 隔离个人指令的同时，保留用户 ~/.claude/settings.json 里的连接、代理和模型映射配置。

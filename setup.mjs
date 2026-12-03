@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 装好以后做的事：install.sh / install.ps1 最后运行它。图标坏了、程序挪了地方，也可以单独运行：node setup.mjs
-//   1. 确认 Claude Code 在、登录了
+//   1. 确认本机已安装 OMP（oh-my-pi）或 Claude Code（任一可用即放行）
 //   2. 生成「Vibe Learning」启动图标（Mac：mac/make-app.mjs；Windows：windows/make-app.mjs；Linux：linux/make-app.mjs）
 //   3. 桌面上放一个快捷方式（Windows 同时放开始菜单；无桌面 Linux 自动跳过图形快捷方式）
 //   4. 打开它：服务在后台开起来，有桌面时打开首页
@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { claudeCommand, claudeSync, detectEasyTier, formatHostForUrl } from './platform.mjs';
+import { claudeSync, detectAvailableBackends, detectEasyTier, formatHostForUrl } from './platform.mjs';
 import { makeWindowsApp } from './windows/make-app.mjs';
 import { makeLinuxApp } from './linux/make-app.mjs';
 
@@ -35,17 +35,18 @@ if (!IS_MAC && !IS_WIN && !IS_LINUX) {
   process.exit(1);
 }
 
-// 1. Claude Code
-try {
-  claudeCommand(process.env);
-} catch (e) {
-  console.error(e.message || '找不到 Claude Code（claude 命令）。先装好它并登录，再运行一次。');
+// 1. AI CLI（OMP 优先，兼容 Claude Code）
+const backends = detectAvailableBackends(process.env);
+if (!backends.omp && !backends.claude) {
+  console.error('找不到 OMP（omp）或 Claude Code（claude）命令。请先安装任一 CLI 并登录后，再运行一次。');
   process.exit(1);
 }
-try {
-  const st = JSON.parse(claudeSync(['auth', 'status'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 }));
-  if (st && st.loggedIn === false) notes.push('Claude Code 还没登录：在终端运行 claude，照提示登录一次，再回来用。');
-} catch { /* 老版本没有这条命令，不管它 */ }
+if (backends.claude) {
+  try {
+    const st = JSON.parse(claudeSync(['auth', 'status'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 }));
+    if (st && st.loggedIn === false) notes.push('Claude Code 还没登录：如果打算切到 Claude 后端，可在终端运行 claude 登录一次。');
+  } catch { /* 老版本没有这条命令，不管它 */ }
+}
 
 // 2 & 3. 图标和快捷方式
 fs.mkdirSync(DATA, { recursive: true });
@@ -120,24 +121,29 @@ const statusLine = up
   ? (headlessLinux ? `后台服务已经启动（${BASE}/）。` : '浏览器里已经打开了首页。')
   : '';
 
+const backendDesc = backends.omp && backends.claude
+  ? 'OMP（默认优先）和 Claude Code（备用）'
+  : backends.omp
+    ? 'OMP'
+    : 'Claude Code';
 console.log(`
 ✓ Vibe Learning 装好了。${statusLine}
 
 以后怎么打开
   · ${openHint}
-  · 或者在 Claude Code 里打 /vibe-learning${etLines.length ? '\n' + etLines.join('\n') : ''}
+  · 或者在 OMP / Claude Code 里打 /vibe-learning${etLines.length ? '\n' + etLines.join('\n') : ''}
 
 怎么用
   1. 在首页写一句想学的东西，按回车。AI 一边讲一边画图；有先后的事，图会分几页，点「下一步」往下翻。
-  2. 哪一段没看懂，用鼠标选中它，点「问 Claude」，问答会挂在旁边。
+  2. 哪一段没看懂，用鼠标选中它，点「追问」，问答会挂在旁边。
   3. 想看看自己懂没懂：鼠标移到回答上，点右上角的复述图标，用自己的话讲一遍，AI 会把你讲的画出来，帮你改对。
+  4. 点首页右上角或学习页顶栏的设置图标（/_settings/），可以切换后端、OMP 角色/模型、思考力度、工具模式与学习者画像。
 
 要知道的
-  · 用的是你自己 Claude Code 的额度。每个回答都用 Opus 认真想，比平时聊天花得多。
+  · 已检测到可用 AI 后端：${backendDesc}。使用的是你自己本机 CLI 的登录和额度。
   · 学习记录只存在这台电脑上（${dataDisplay}）。
-  · AI 只读得到每个学习项目自己的文件夹。想让它讲你电脑上的代码、软件，在 Claude Code 里说「让 Vibe Learning 能读我电脑上的文件」。
+  · AI 默认只读得到每个学习项目自己的文件夹和指定的 sources 路径；如需读取整台电脑文件，可在本机浏览器打开 /_settings/ 开启。
   · 虚拟局域网：已自动识别本机 EasyTier 虚拟网卡与网段；使用 Tailscale / ZeroTier / WireGuard 等时，可在 ${dataDisplay}/settings.json 里配置 host 和 trustedHosts。
-  · 更新：在 Claude Code 里说「更新 Vibe Learning」。
 ${notes.length ? '\n还要注意\n' + notes.map((n) => '  · ' + n).join('\n') + '\n' : ''}`);
 
 function writable(dir) {

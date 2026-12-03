@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claudeCommand, hasLinuxDesktop } from '../platform.mjs';
+import { claudeCommand, hasLinuxDesktop, ompCommand } from '../platform.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.dirname(HERE);
@@ -19,6 +19,8 @@ const ENV_KEYS = [
   'VIBE_LEARNING_PORT',
   'VIBE_LEARNING_TRUSTED_HOSTS',
   'VIBE_LEARNING_AUTO_EASYTIER',
+  'VIBE_LEARNING_BACKEND',
+  'VIBE_LEARNING_OMP',
   'VISUAL_LEARNING_HOME',
   'VISUAL_LEARNING_PORT',
   'VIBE_LEARNING_CLAUDE',
@@ -50,12 +52,16 @@ export function makeLinuxApp(destArg, { env = process.env, forceDesktop } = {}) 
   const dstIcon = path.join(launcherDir, 'icon.svg');
   if (fs.existsSync(srcIcon)) fs.copyFileSync(srcIcon, dstIcon);
 
-  // 记住 node、claude 所在目录和显式环境变量（不写任何凭据或令牌）
+  // 记住 node、omp、claude 所在目录和显式环境变量（不写任何凭据或令牌）
   const extraPathDirs = [path.dirname(process.execPath)];
+  try {
+    const ompCmd = ompCommand(env);
+    extraPathDirs.push(path.dirname(ompCmd.file));
+  } catch { /* 未装 omp 忽略 */ }
   try {
     const cmd = claudeCommand(env);
     extraPathDirs.push(path.dirname(cmd.file));
-  } catch { /* setup.mjs 已经检查过 */ }
+  } catch { /* 未装 claude 忽略 */ }
   const mergedPath = [...new Set([...extraPathDirs, ...(env.PATH ? env.PATH.split(':') : [])].filter(Boolean))].join(':');
   const exports = [
     ['PATH', mergedPath],

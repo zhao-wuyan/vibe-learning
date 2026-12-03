@@ -11,9 +11,10 @@
 一个在自己电脑上运行的学习小产品。学习者在首页写一句想学的，AI 回答，每个回答配一张 AI 自己画的图（SVG），帮他在脑子里搭起模型；讲的是有先后的事，这张图分几页亮出来，边讲边画：每页出一个变化，讲它的话就画在图里、挨着它（`answer-spec.md`「一步步翻」）。回答里哪段没懂，选中它接着问，问答挂在旁边的备注里，备注还能展开成整页；左边的目录、顶上的地图记着一路是怎么问下来的。想检查自己懂没懂，点白框右上角的图标开一页复述，用自己的话讲，AI 把他讲的模型画出来、和正确的对比、改正；改好的图可以收进首页的「思维模型」。
 
 ```
-浏览器里的页面  ⇄  serve.mjs（本机服务，127.0.0.1:4178）  ⇄  claude -p（学习者自己的 Claude Code 登录和额度）
-                         │
-                  ~/.vibe-learning/<项目>/：topic.json、data/qa/<id>.json、files/
+浏览器里的页面（首页 / 学习页 / 设置页） ⇄ serve.mjs（本机服务，127.0.0.1:4178） ⇄ omp -p（默认优先，带 omp-guard.mjs 沙箱） / claude -p（备用）
+                                              │
+                                       ~/.vibe-learning/<项目>/：topic.json、data/qa/<id>.json、files/
+                                       ~/.vibe-learning/settings.json、profile.json
 ```
 
 - **装**：Mac / Linux 用 `install.sh`，Windows 用 `install.ps1`，都会把这个文件夹放到 `~/.claude/skills/vibe-learning/`（它本身就是一个 Claude Code skill，`SKILL.md` 在根目录），没有合适的 Node 就下载一份放进 `~/.vibe-learning/_node/`，再运行 `setup.mjs`：生成图标和快捷方式（Mac 放「应用程序」和桌面，Windows 放 `%LOCALAPPDATA%\Vibe Learning`、开始菜单和桌面，Linux 有桌面时放 `~/.local/share/applications/` 和桌面、无桌面自动跳过）、拉起服务。再运行一次安装脚本就是更新。
@@ -31,7 +32,10 @@
 
 | 文件 | 用途 |
 |---|---|
-| `SKILL.md` | Claude Code 的 skill：打开、我想学 X、更新、能读整台电脑、出问题、卸载 |
+| `omp-extension.mjs` | OMP 原生插件入口（由 `package.json` 的 `omp.extensions` 声明）：注册 `/vibe-learning [想学的内容 | --here | settings | stop | status]` 斜杠命令和 `vibe_learning_open` / `vibe_learning_new` AI 工具 |
+| `omp-guard.mjs` | OMP 子进程沙箱守卫扩展（由 `serve.mjs` 通过 `--no-tools --tools <白名单> --trusted-extension` 加载）：在 `tool_call` 阶段拦截越界写/读/URL 与禁用的命令工具 |
+| `settings.html` | 网页设置页（`/_settings/`）：配置后端（`auto`/`omp`/`claude`）、OMP 回答/开题角色与模型（只读拉取 `omp config get modelRoles --json` 与 `omp models --json`）、思考力度、工具模式、学习者画像与仅本机可改的 `readAnywhere` |
+| `SKILL.md` | OMP 与 Claude Code 共用的使用说明与 skill：打开、我想学 X、设置、更新、能读整台电脑、出问题、卸载 |
 | `install.sh` | 安装和更新（Mac / Linux）：下载到 `~/.claude/skills/vibe-learning/`、找或下载对应系统便携 Node、运行 `setup.mjs` |
 | `install.ps1` | 安装和更新（Windows）：和 `install.sh` 对齐，支持一键远程安装和 `VIBE_LEARNING_SOURCE` 本地安装 |
 | `setup.mjs` | 装好以后做的事：检查 Claude Code、生成平台图标和快捷方式（无桌面 Linux 自动跳过图标）、拉起服务并打印用法 |
@@ -49,13 +53,13 @@
 | `mac/icon.svg`、`mac/icon.icns` | Mac 应用的图标。改了 `icon.svg`，用无头 Chrome 截成 1024 的透明 PNG，`sips` 缩成各个尺寸，`iconutil` 生成 `icon.icns`。图里不要自带阴影，系统会加 |
 | `windows/make-app.mjs`、`windows/icon.ico` | Windows 启动入口和图标：在 `%LOCALAPPDATA%\Vibe Learning` 生成带 UTF-8 BOM 的隐藏启动脚本 `Start Vibe Learning.ps1`，并在开始菜单和桌面放 `Vibe Learning.lnk`（启动失败时弹提示框）。`icon.ico` 由 `mac/icon.svg` 生成 |
 | `linux/make-app.mjs` | Linux 启动脚本与桌面入口：在 `~/.local/share/vibe-learning/launcher.sh` 生成启动脚本；有桌面环境时在 `~/.local/share/applications/` 和桌面放 `.desktop` 快捷方式（直接复用 `mac/icon.svg`），无桌面环境自动跳过图标 |
-| `test/*.test.mjs` | `npm test`：验证 `platform.mjs` 跨平台与虚拟局域网/EasyTier 校验逻辑、Linux 启动器生成，以及 Windows 完整安装/启停/流式问答/删项目集成测试 |
+| `test/*.test.mjs` | `npm test`：验证 `platform.mjs` 跨平台与虚拟局域网/EasyTier 校验、Linux 启动器、Windows 完整安装/流式问答、`omp-guard.mjs` 沙箱拦截、`omp-extension.mjs` 插件命令/工具，以及 OMP 双后端流式与局域网 `loopback_only` 安全集成测试 |
 | `vendor/` | 页面用的开源库（marked、DOMPurify、KaTeX），服务从 `/_vendor/` 发给页面，不从 CDN 取 |
 | `docs/design.md` | 设计记录 |
 | `docs/learning-science.md` | 设计背后的研究证据 |
 | `docs/images/` | `README.md` 里的截图 |
 
-服务固定在 `127.0.0.1:4178`（`VIBE_LEARNING_PORT` 可改），数据目录 `~/.vibe-learning/`（`VIBE_LEARNING_HOME` 可改），见 `schema.md`。`serve.mjs`、`render.mjs`、`platform.mjs` 改过以后再运行 `node serve.mjs`，会自动重启服务；`template.html`、`home.html`、`answer-spec.md` 改了不用重启，开着的页面两秒内自己刷新。
+服务固定在 `127.0.0.1:4178`（`VIBE_LEARNING_PORT` 可改），数据目录 `~/.vibe-learning/`（`VIBE_LEARNING_HOME` 可改），见 `schema.md`。`serve.mjs`、`render.mjs`、`platform.mjs`、`omp-guard.mjs` 改过以后再运行 `node serve.mjs`，会自动重启服务；`template.html`、`home.html`、`settings.html`、`answer-spec.md` 改了不用重启，开着的页面几秒内自己刷新。
 
 ## 改东西
 

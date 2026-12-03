@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { claudeCommand, powershellExe } from '../platform.mjs';
+import { claudeCommand, ompCommand, powershellExe } from '../platform.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.dirname(HERE);
@@ -21,6 +21,8 @@ const ENV_KEYS = [
   'VIBE_LEARNING_PORT',
   'VIBE_LEARNING_TRUSTED_HOSTS',
   'VIBE_LEARNING_AUTO_EASYTIER',
+  'VIBE_LEARNING_BACKEND',
+  'VIBE_LEARNING_OMP',
   'VISUAL_LEARNING_HOME',
   'VISUAL_LEARNING_PORT',
   'VIBE_LEARNING_CLAUDE',
@@ -108,12 +110,16 @@ export function makeWindowsApp(destArg) {
     iconPath = dstIcon;
   }
 
-  // 记住 node 和 claude 所在目录：从桌面或开始菜单启动时也能找到它们（不写任何凭据）
+  // 记住 node、omp 和 claude 所在目录：从桌面或开始菜单启动时也能找到它们（不写任何凭据）
   const extraPathDirs = [path.dirname(process.execPath)];
+  try {
+    const ompCmd = ompCommand(process.env);
+    extraPathDirs.push(path.dirname(ompCmd.file));
+  } catch { /* 未装 omp 忽略 */ }
   try {
     const cmd = claudeCommand(process.env);
     extraPathDirs.push(path.dirname(cmd.file));
-  } catch { /* setup.mjs 已经检查过 */ }
+  } catch { /* 未装 claude 忽略 */ }
   const uniquePathDirs = [...new Set(extraPathDirs.filter(Boolean))];
 
   const launcher = path.join(dest, 'Start Vibe Learning.ps1');

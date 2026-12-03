@@ -1,0 +1,104 @@
+name: 发布 OMP 插件
+
+on:
+  push:
+    tags:
+      - 'omp-v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: omp-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 校验发布标签与版本号
+        id: version
+        shell: bash
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^omp-v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))\.([1-9][0-9]*)$ ]]; then
+            echo '发布标签格式为 omp-v<package.json版本>.<OMP修订号>，例如 omp-v1.0.0.1。' >&2
+            exit 1
+          fi
+          base_ver=${BASH_REMATCH[1]}
+          revision=${BASH_REMATCH[5]}
+          pkg_ver=$(node -p "require('./package.json').version")
+          if [[ "$pkg_ver" != "$base_ver" ]]; then
+            echo "标签中的版本 $base_ver 与源码 package.json ($pkg_ver) 不一致。" >&2
+            exit 1
+          fi
+          {
+            echo "base=$base_ver"
+            echo "package=$base_ver-omp.$revision"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: 运行核心测试
+        shell: bash
+        run: |
+          node --test test/omp-guard.test.mjs test/omp-extension.test.mjs test/omp-backend.test.mjs test/network.test.mjs test/linux.test.mjs
+
+      - name: 构建 OMP 插件包
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.package }}
+        run: |
+          npm version "$PACKAGE_VERSION" --no-git-tag-version --ignore-scripts
+          mkdir -p "$RUNNER_TEMP/omp-release"
+          npm pack --json --pack-destination "$RUNNER_TEMP/omp-release" > "$RUNNER_TEMP/omp-pack.json"
+          name=$(jq -er --arg version "$PACKAGE_VERSION" '.[0] | select(.version == $version) | (.files | map(.path)) as $files | select(($files | index("omp-extension.mjs")) != null and ($files | index("omp-guard.mjs")) != null and ($files | index("serve.mjs")) != null and ($files | index("settings.html")) != null and ($files | index("home.html")) != null and ($files | index("template.html")) != null and ($files | index("vendor/purify.min.js")) != null) | .filename' "$RUNNER_TEMP/omp-pack.json")
+          mv "$RUNNER_TEMP/omp-release/$name" "$RUNNER_TEMP/omp-release/vibe-learning-omp.tgz"
+
+      - name: 发布版本并更新 omp-latest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_VERSION: ${{ steps.version.outputs.package }}
+        run: |
+          tag=$GITHUB_REF_NAME
+          asset=vibe-learning-omp.tgz
+          path=$RUNNER_TEMP/omp-release/$asset
+          install_cmd="omp plugin install https://github.com/$GITHUB_REPOSITORY/releases/download/omp-latest/$asset"
+          version_notes="提交：\`$GITHUB_SHA\`。包版本：\`$PACKAGE_VERSION\`。\n\n一键安装：\n\`\`\`bash\n$install_cmd\n\`\`\`"
+          if gh release view "$tag" --json isDraft --jq '.isDraft' > "$RUNNER_TEMP/omp-release-draft"; then
+            test "$(cat "$RUNNER_TEMP/omp-release-draft")" = false
+            # 重跑时使用已发布附件，不覆盖固定版本的包。
+            gh release download "$tag" --pattern "$asset" --output "$path" --clobber
+          else
+            gh release create "$tag" "$path" --verify-tag --latest=false \
+              --title "OMP 插件 $tag" --notes "$(printf '%b' "$version_notes")"
+          fi
+
+          title="OMP Latest ($tag)"
+          notes="$(printf '%b' "$version_notes\n\n固定下载入口；对应版本发布：[$tag](/$GITHUB_REPOSITORY/releases/tag/$tag)。")"
+          if current=$(gh release view omp-latest --json name --jq '.name'); then
+            if [[ ! "$current" =~ ^OMP\ Latest\ \((omp-v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?)\)$ ]]; then
+              echo "无法识别 omp-latest 的当前版本：$current" >&2
+              exit 1
+            fi
+            current_tag=${BASH_REMATCH[1]}
+            if [[ "$current_tag" == "$tag" ]]; then
+              exit 0
+            fi
+            # 发布旧版本或重跑旧任务不会把更新入口拨回旧包。
+            if [[ "$(printf '%s\n' "$current_tag" "$tag" | sort -V | tail -n1)" != "$tag" ]]; then
+              exit 0
+            fi
+            gh release upload omp-latest "$path" --clobber
+            gh release edit omp-latest --title "$title" --notes "$notes" --latest=false
+          else
+            gh release create omp-latest "$path" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "$title" --notes "$notes"
+          fi

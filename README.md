@@ -2,7 +2,7 @@
 
 想学什么，写一句话。AI 回答你的时候，会一边讲一边把背后的道理画成一张图：有哪几样东西、它们怎么连、背后是哪条规律。看懂了图，你就能自己往下推。
 
-它在你自己的电脑上运行（支持 Mac、Windows 和 Linux），用你自己的 Claude Code。
+它在你自己的电脑上运行（支持 Mac、Windows 和 Linux），原生支持 **OMP（oh-my-pi）插件** 并兼容 **Claude Code**。
 
 ![首页：写一句想学的](docs/images/home.png)
 
@@ -16,11 +16,28 @@
 - **哪段没看懂，选中它接着问**。问答挂在旁边的备注里，备注还能展开成一整页，里面再选中再问。
 - **记着你一路是怎么问下来的**。左边的目录、顶上的地图，重点的页可以标颜色。
 - **复述**：想看看自己是不是真懂了，用自己的话讲一遍。AI 把你讲的画出来，和正确的对比，改掉想错的地方。改好的图可以收进首页的「思维模型」。
-- **都在你自己的电脑上**：学习记录存在本机，提问用的是你自己的 Claude Code 登录和额度。
+- **都在你自己的电脑上**：学习记录存在本机，提问默认走本机 OMP（也支持切换到 Claude Code），可在网页设置页 `/_settings/` 自由配置角色、模型、思考力度与工具模式。
 
 ## 安装
 
-需要一台 Mac、Windows 或 Linux 电脑（含无桌面服务器 / WSL），装好并登录了 [Claude Code](https://claude.com/claude-code)。
+### 方式 A：作为 OMP（oh-my-pi）插件一键安装（推荐）
+
+已安装 [OMP](https://github.com/can1357/oh-my-pi) 时，终端一行命令直接安装：
+
+```bash
+omp plugin install https://github.com/zhao-wuyan/vibe-learning/releases/download/omp-latest/vibe-learning-omp.tgz
+```
+
+装好后在 OMP 里直接用：
+- `/vibe-learning` — 打开首页
+- `/vibe-learning 想学的内容` — 新建课题并在浏览器开始回答
+- `/vibe-learning --here [想学的内容]` — 把当前 OMP 工作区自动带入 `sources`，结合当前代码库画图讲解
+- `/vibe-learning settings` — 打开网页设置页（`/_settings/`）
+- `/vibe-learning status` / `/vibe-learning stop` — 查看状态 / 关闭后台服务
+
+### 方式 B：Claude Code Skill 或桌面快捷方式安装
+
+需要一台 Mac、Windows 或 Linux 电脑（含无桌面服务器 / WSL），装好 OMP 或 [Claude Code](https://claude.com/claude-code) 任一工具。
 
 **方法一（推荐）**：打开 Claude Code，把这句话发给它：
 
@@ -67,7 +84,8 @@ irm https://raw.githubusercontent.com/Tasihi89/vibe-learning/main/install.ps1 | 
     ```
     无桌面 Linux 也可以直接走 SSH 端口转发：`ssh -L 4178:127.0.0.1:4178 <用户>@<服务器>`。
 - **学**：在首页写一句想学的东西，按回车。有先后的事，图会分几页，点「下一步」往下翻。
-- **追问**：哪一段没看懂，用鼠标选中它，点「问 Claude」。
+- **追问**：哪一段没看懂，用鼠标选中它，点「追问」。
+- **设置**：点首页右上角或学习页顶栏的设置图标进入 `/_settings/`，切换后端（`auto`/`omp`/`claude`）、为「回答」和「后台开题」分别选 OMP 角色或具体模型、调思考力度、切工具/联网模式或修改学习者画像。
 - **复述**：鼠标移到回答上，点右上角的复述图标，用自己的话讲一遍。
 
 ## 要知道的
