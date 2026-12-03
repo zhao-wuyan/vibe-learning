@@ -1,12 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vibeLearningExtension, {
   buildBaseUrl,
   createTopicViaApi,
+  ensureServerRunning,
+  isJsRuntimeExecutable,
+  isOmpExecutable,
   parseVibeCommandArgs,
+  resolveNodeRuntime,
   stopServerViaApi,
 } from '../omp-extension.mjs';
 
@@ -121,4 +126,50 @@ test('omp-extension: buildBaseUrl and stopServerViaApi handle env overrides and 
   assert.equal(stopped.stopped, true);
   assert.equal(calls[1].url, 'http://127.0.0.1:4199/__vl/stop');
   assert.equal(calls[1].headers.Origin, baseUrl);
+});
+
+test('omp-extension: resolveNodeRuntime never spawns omp.exe as JS runtime and forwards VIBE_LEARNING_OMP', async () => {
+  assert.equal(isJsRuntimeExecutable('C:\\tools\\omp.exe'), false);
+  assert.equal(isJsRuntimeExecutable('/usr/local/bin/omp'), false);
+  assert.equal(isJsRuntimeExecutable('C:\\tools\\node.exe'), true);
+  assert.equal(isJsRuntimeExecutable('/usr/local/bin/bun'), true);
+  assert.equal(isOmpExecutable('C:\\tools\\omp.exe'), true);
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-omp-rt-'));
+  try {
+    const fakeOmp = path.join(tmp, 'omp.exe');
+    const fakeNode = path.join(tmp, process.platform === 'win32' ? 'node.exe' : 'node');
+    fs.writeFileSync(fakeOmp, '');
+    fs.writeFileSync(fakeNode, '');
+
+    const resolved = resolveNodeRuntime({
+      env: { PATH: tmp },
+      root: path.join(tmp, 'data'),
+      execPath: fakeOmp,
+    });
+    assert.equal(resolved, fakeNode);
+
+    let spawned = null;
+    let poll = 0;
+    const st = await ensureServerRunning({
+      baseUrl: 'http://127.0.0.1:4198',
+      root: path.join(tmp, 'data'),
+      hostExecPath: fakeOmp,
+      env: { PATH: tmp },
+      fetchImpl: async () => {
+        poll++;
+        if (poll === 1) throw new Error('not up yet');
+        return { ok: true, json: async () => ({ app: 'vibe-learning', pid: 456 }) };
+      },
+      spawnImpl: (file, args, opts) => {
+        spawned = { file, args, opts };
+        return { unref() {} };
+      },
+    });
+    assert.equal(st.pid, 456);
+    assert.equal(spawned.file, fakeNode);
+    assert.equal(spawned.opts.env.VIBE_LEARNING_OMP, fakeOmp);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

@@ -3,6 +3,7 @@
 //   - AI 工具：vibe_learning_open、vibe_learning_new（支持把当前 OMP 工作区带进项目 sources）
 // 零第三方依赖，可被 OMP 直接加载，也可被 node:test 直接导入测试。
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -11,7 +12,116 @@ import { formatHostForUrl, openBrowser } from './platform.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SERVE_SCRIPT = path.join(HERE, 'serve.mjs');
+const IS_WIN = process.platform === 'win32';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function isFile(p) {
+  try { return Boolean(p) && fs.statSync(p).isFile(); } catch { return false; }
+}
+
+function pathEntries(env) {
+  const key = IS_WIN ? Object.keys(env).find((k) => k.toLowerCase() === 'path') : 'PATH';
+  const raw = key ? env[key] : '';
+  return String(raw || '')
+    .split(path.delimiter)
+    .map((d) => d.trim().replace(/^"+|"+$/g, ''))
+    .filter(Boolean);
+}
+
+// OMP 通常是 Bun 单文件编译出来的 omp / omp.exe，此时 process.execPath 指向 omp 而不是 node。
+// 只有当可执行文件名本身是 node / bun 时，才能直接用来执行 serve.mjs。
+export function isJsRuntimeExecutable(execPath) {
+  const base = path.basename(String(execPath || '')).toLowerCase();
+  return base === 'node' || base === 'node.exe' || base === 'bun' || base === 'bun.exe';
+}
+
+export function isOmpExecutable(execPath) {
+  const base = path.basename(String(execPath || '')).toLowerCase();
+  return base === 'omp' || base === 'omp.exe';
+}
+
+export function resolveNodeRuntime({ env = process.env, root, execPath = process.execPath } = {}) {
+  const override = env.VIBE_LEARNING_NODE;
+  if (override) {
+    if (isFile(override)) return override;
+    throw new Error(`VIBE_LEARNING_NODE 指向的文件不存在：${override}`);
+  }
+  if (isJsRuntimeExecutable(execPath) && isFile(execPath)) return execPath;
+
+  const dataDir = root || env.VIBE_LEARNING_HOME || env.VISUAL_LEARNING_HOME || path.join(os.homedir(), '.vibe-learning');
+  const dirs = pathEntries(env);
+  const candidates = IS_WIN
+    ? [
+        path.join(dataDir, '_node', 'node.exe'),
+        ...dirs.map((d) => path.join(d, 'node.exe')),
+        env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'mise', 'shims', 'node.exe') : '',
+        env.ProgramFiles ? path.join(env.ProgramFiles, 'nodejs', 'node.exe') : '',
+        env['ProgramFiles(x86)'] ? path.join(env['ProgramFiles(x86)'], 'nodejs', 'node.exe') : '',
+        ...dirs.map((d) => path.join(d, 'bun.exe')),
+        path.join(os.homedir(), '.bun', 'bin', 'bun.exe'),
+      ].filter(Boolean)
+    : [
+        path.join(dataDir, '_node', 'bin', 'node'),
+        ...dirs.map((d) => path.join(d, 'node')),
+        path.join(os.homedir(), '.local', 'share', 'mise', 'shims', 'node'),
+        '/opt/homebrew/bin/node',
+        '/usr/local/bin/node',
+        '/usr/bin/node',
+        ...dirs.map((d) => path.join(d, 'bun')),
+        path.join(os.homedir(), '.bun', 'bin', 'bun'),
+      ].filter(Boolean);
+
+  const seen = new Set();
+  for (const file of candidates) {
+    const norm = IS_WIN ? file.toLowerCase() : file;
+    if (seen.has(norm)) continue;
+    seen.add(norm);
+    if (isFile(file)) return file;
+  }
+  throw new Error('找不到 Node.js 运行时（node 命令）。请安装 Node.js 18+，或设置环境变量 VIBE_LEARNING_NODE 指向 node 可执行文件。');
+}
+
+// 本机 HTTP 直连：使用 node:http 绕开系统 HTTP_PROXY / ALL_PROXY，避免 127.0.0.1 被代理拦截。
+export function localHttpFetch(url, init = {}) {
+  return new Promise((resolve, reject) => {
+    let parsed;
+    try { parsed = new URL(url); } catch (e) { reject(e); return; }
+    const bodyStr = init.body === undefined || init.body === null ? '' : String(init.body);
+    const headers = { ...(init.headers || {}) };
+    if (bodyStr && !Object.keys(headers).some((k) => k.toLowerCase() === 'content-length')) {
+      headers['Content-Length'] = Buffer.byteLength(bodyStr);
+    }
+    const req = http.request({
+      hostname: parsed.hostname,
+      port: parsed.port || 80,
+      path: parsed.pathname + parsed.search,
+      method: init.method || 'GET',
+      headers,
+      timeout: 5000,
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        const status = res.statusCode || 0;
+        resolve({
+          ok: status >= 200 && status < 300,
+          status,
+          text: async () => text,
+          json: async () => JSON.parse(text),
+        });
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('request timeout')));
+    req.on('error', reject);
+    if (init.signal) {
+      if (init.signal.aborted) { req.destroy(new Error('aborted')); return; }
+      init.signal.addEventListener('abort', () => req.destroy(new Error('aborted')), { once: true });
+    }
+    if (bodyStr) req.write(bodyStr);
+    req.end();
+  });
+}
 
 export function parseVibeCommandArgs(rawArgs = '') {
   const raw = String(rawArgs ?? '').trim();
@@ -50,7 +160,7 @@ export function buildBaseUrl(env = process.env) {
   };
 }
 
-export async function getServerStatus({ baseUrl, fetchImpl = fetch } = {}) {
+export async function getServerStatus({ baseUrl, fetchImpl = localHttpFetch } = {}) {
   try {
     const r = await fetchImpl(`${baseUrl}/__vl`, { signal: AbortSignal.timeout(800) });
     if (!r.ok) return null;
@@ -65,23 +175,31 @@ export async function ensureServerRunning({
   baseUrl,
   root,
   serveScript = SERVE_SCRIPT,
-  execPath = process.execPath,
+  execPath,
+  hostExecPath = process.execPath,
   env = process.env,
-  fetchImpl = fetch,
+  fetchImpl = localHttpFetch,
   spawnImpl = spawn,
 } = {}) {
   const existing = await getServerStatus({ baseUrl, fetchImpl });
   if (existing) return existing;
+
+  const runtime = execPath || resolveNodeRuntime({ env, root, execPath: hostExecPath });
+  const childEnv = { ...env };
+  // 如果当前宿主本身是 omp / omp.exe 且未显式指定 VIBE_LEARNING_OMP，自动透传当前 omp 路径给后台服务
+  if (!childEnv.VIBE_LEARNING_OMP && isOmpExecutable(hostExecPath) && isFile(hostExecPath)) {
+    childEnv.VIBE_LEARNING_OMP = hostExecPath;
+  }
 
   const dataDir = root || path.join(os.homedir(), '.vibe-learning');
   const logFile = path.join(dataDir, 'server.log');
   fs.mkdirSync(dataDir, { recursive: true });
   const logFd = fs.openSync(logFile, 'a');
   try {
-    const child = spawnImpl(execPath, [serveScript, 'run'], {
+    const child = spawnImpl(runtime, [serveScript, 'run'], {
       detached: true,
       windowsHide: true,
-      env,
+      env: childEnv,
       stdio: ['ignore', logFd, logFd],
     });
     if (typeof child?.unref === 'function') child.unref();
@@ -89,7 +207,7 @@ export async function ensureServerRunning({
     fs.closeSync(logFd);
   }
 
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 60; i++) {
     await sleep(100);
     const st = await getServerStatus({ baseUrl, fetchImpl });
     if (st) return st;
@@ -102,7 +220,7 @@ export async function createTopicViaApi({
   q,
   cwd = '',
   includeWorkspace = false,
-  fetchImpl = fetch,
+  fetchImpl = localHttpFetch,
 } = {}) {
   const question = String(q || '').trim() || (cwd ? `帮我理清这个项目（${path.basename(cwd)}）的核心架构和运作方式` : '');
   if (!question) throw new Error('请写一句想学的内容。');
@@ -130,7 +248,7 @@ export async function createTopicViaApi({
   };
 }
 
-export async function stopServerViaApi({ baseUrl, fetchImpl = fetch } = {}) {
+export async function stopServerViaApi({ baseUrl, fetchImpl = localHttpFetch } = {}) {
   const st = await getServerStatus({ baseUrl, fetchImpl });
   if (!st) return { stopped: false, message: 'Vibe Learning 服务未在运行。' };
   const r = await fetchImpl(`${baseUrl}/__vl/stop`, {
