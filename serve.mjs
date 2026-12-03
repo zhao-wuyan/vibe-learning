@@ -14,8 +14,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import readline from 'node:readline';
-import { spawn, execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { openBrowser, spawnClaude, claudeIsolationArgs, claudeEnvironment, killProcessTree, moveSync } from './platform.mjs';
 import { HERE, SLUG, embed, renderTopic, codeRev, listTopics, listModels } from './render.mjs';
 
 // 数据目录和端口：环境变量 VIBE_LEARNING_HOME、VIBE_LEARNING_PORT 可以换（VISUAL_LEARNING_* 是旧名字，也认）
@@ -30,7 +31,7 @@ const APP = 'vibe-learning';
 // 旧版本的服务也认，好把它换掉
 const OLD_APPS = ['visual-learning'];
 // 服务自己的代码改过，打开时就重启服务
-const CODE = String(Math.max(...['serve.mjs', 'render.mjs'].map((f) => fs.statSync(path.join(HERE, f)).mtimeMs)));
+const CODE = String(Math.max(...['serve.mjs', 'render.mjs', 'platform.mjs'].map((f) => fs.statSync(path.join(HERE, f)).mtimeMs)));
 
 const COLS = ['qa'];
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -40,6 +41,8 @@ const MAX_FILE = 512 * 1024;
 const DEFAULT_LEARNER = '没有特别说明。当他从零学起：讲真概念、真术语，每个术语紧跟一句大白话；图上的字写成完整的话，不用暗号式的缩写。';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let activeServer;
+let tmpSeq = 0;
 const cmd = process.argv[2] ?? '';
 if (cmd === 'run') serve();
 else if (cmd === 'stop') await stop();
@@ -73,7 +76,10 @@ async function open(slug) {
   if (!st) {
     fs.mkdirSync(ROOT, { recursive: true });
     const log = fs.openSync(LOG_FILE, 'a');
-    spawn(process.execPath, [SELF, 'run'], { detached: true, stdio: ['ignore', log, log] }).unref();
+    const child = spawn(process.execPath, [SELF, 'run'], { detached: true, windowsHide: true, stdio: ['ignore', log, log] });
+    child.on('error', (e) => console.error('后台启动失败：' + e.message));
+    child.unref();
+    fs.closeSync(log);
     for (let i = 0; i < 50 && !st; i++) {
       await sleep(100);
       st = await status();
@@ -84,7 +90,7 @@ async function open(slug) {
     }
   }
   const url = BASE + '/' + (slug ? slug + '/' : '');
-  execFile(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], () => {});
+  openBrowser(url);
   console.log(`Vibe Learning：${url}`);
 }
 
@@ -94,7 +100,18 @@ async function stop(quiet) {
     if (!quiet) console.log('服务没在运行。');
     return;
   }
-  try { process.kill(st.pid); } catch { /* 已经退出 */ }
+  // Windows 的 process.kill 是强制终止；先请求服务优雅停掉正在跑的 AI 子进程，再退出
+  try {
+    const r = await fetch(BASE + '/__vl/stop', {
+      method: 'POST',
+      headers: { Origin: BASE, 'Content-Type': 'application/json' },
+      body: '{}',
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!r.ok) { try { process.kill(st.pid); } catch { /* 已经退出 */ } }
+  } catch {
+    try { process.kill(st.pid); } catch { /* 已经退出 */ }
+  }
   for (let i = 0; i < 30 && (await status()); i++) await sleep(100);
   if (!quiet) console.log('服务已关闭。');
 }
@@ -108,6 +125,7 @@ function serve() {
       else res.end();
     });
   });
+  activeServer = server;
   server.on('error', (e) => {
     console.error(e.code === 'EADDRINUSE' ? `端口 ${PORT} 被占用了` : e);
     process.exit(1);
@@ -124,6 +142,22 @@ async function handle(req, res) {
   }
   const url = new URL(req.url, BASE);
   if (url.pathname === '/__vl') return json(res, 200, { app: APP, pid: process.pid, code: CODE });
+  if (url.pathname === '/__vl/stop' && req.method === 'POST') {
+    const active = [...RUNS.values()].flatMap((set) => [...set]);
+    for (const run of active) run.kill();
+    json(res, 200, { ok: true });
+    const shutdown = async () => {
+      if (active.length) await Promise.allSettled(active.map((r) => Promise.race([r.exited, sleep(1000)])));
+      activeServer?.closeAllConnections?.();
+      activeServer?.close();
+      process.exit(0);
+    };
+    let started = false;
+    const go = () => { if (!started) { started = true; shutdown(); } };
+    res.on('finish', go);
+    setTimeout(go, 150);
+    return;
+  }
   // 页面用的几个开源库（Markdown、清理 HTML、公式），放在本机，不从网上取
   if (url.pathname.startsWith('/_vendor/') && req.method === 'GET') return sendVendor(res, url.pathname.slice(9));
   const parts = url.pathname.split('/').filter(Boolean);
@@ -185,7 +219,7 @@ async function handle(req, res) {
       if (fs.existsSync(f)) {
         const to = path.join(ROOT, '_deleted', slug + '-备注', path.relative(data, f));
         fs.mkdirSync(path.dirname(to), { recursive: true });
-        fs.renameSync(f, to);
+        moveSync(f, to);
       }
       return json(res, 200, { ok: true });
     }
@@ -259,18 +293,20 @@ async function newTopic(req, res) {
 // 首页卡片上的「删除」：整个项目挪进数据目录的 _deleted/<日期时间>-<项目>/，首页就不列了；
 // 删错了，把它挪回数据目录、去掉前面的日期时间就回来了。还在给它开题、回答的 AI 先停掉。
 // 课程的一集不在这里删：它是照一门课的笔记做出来的，首页上也是一门课一张卡片
-function deleteTopic(res, slug) {
+async function deleteTopic(res, slug) {
   slug = String(slug ?? '');
   const dir = path.join(ROOT, slug);
   if (!SLUG.test(slug) || !fs.existsSync(path.join(dir, 'topic.json'))) return json(res, 404, { error: 'not_found' });
   if (readJson(path.join(dir, 'topic.json'))?.course) return json(res, 409, { error: 'course' });
-  for (const run of RUNS.get(dir) ?? []) run.kill();
+  const active = [...(RUNS.get(dir) ?? [])];
+  for (const run of active) run.kill();
+  if (active.length) await Promise.allSettled(active.map((r) => Promise.race([r.exited, sleep(2000)])));
   const d = new Date();
   const p2 = (n) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
   const to = path.join(ROOT, '_deleted', stamp + '-' + slug);
   fs.mkdirSync(path.dirname(to), { recursive: true });
-  fs.renameSync(dir, to);
+  moveSync(dir, to);
   console.log(new Date().toISOString(), '删了项目', slug, '→', path.relative(ROOT, to));
   return json(res, 200, { ok: true });
 }
@@ -336,9 +372,9 @@ function readJson(f) {
 
 function writeJson(f, v) {
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.tmp`;
+  const tmp = `${f}.${process.pid}.${++tmpSeq}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(v, null, 2) + '\n');
-  fs.renameSync(tmp, f);
+  moveSync(tmp, f);
 }
 
 function listCol(data, col, orderBy) {
@@ -371,7 +407,7 @@ function listFiles(dir) {
 }
 
 function filePath(dir, name) {
-  const base = path.join(dir, 'files');
+  const base = path.resolve(dir, 'files');
   const f = path.resolve(base, String(name ?? ''));
   return name && f.startsWith(base + path.sep) ? f : null;
 }
@@ -379,7 +415,7 @@ function filePath(dir, name) {
 // ---------- 页面用的开源库：vendor/ 下的文件 ----------
 const VENDOR_TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' };
 function sendVendor(res, rel) {
-  const base = path.join(HERE, 'vendor');
+  const base = path.resolve(HERE, 'vendor');
   const f = path.resolve(base, rel);
   const type = VENDOR_TYPES[path.extname(f)];
   if (!type || !f.startsWith(base + path.sep) || !fs.existsSync(f)) return json(res, 404, { error: 'not_found' });
@@ -487,7 +523,7 @@ function sourceDirs(cwd) {
   const topic = readJson(path.join(cwd, 'topic.json'));
   const out = new Set();
   for (const s of Array.isArray(topic?.sources) ? topic.sources : []) {
-    const p = typeof s?.path === 'string' ? s.path.replace(/^~(?=\/|$)/, os.homedir()) : '';
+    const p = typeof s?.path === 'string' ? s.path.replace(/^~(?=[\\/]|$)/, os.homedir()) : '';
     if (!p || !path.isAbsolute(p)) continue;
     try { out.add(fs.statSync(p).isDirectory() ? p : path.dirname(p)); } catch { /* 不在了 */ }
   }
@@ -506,24 +542,38 @@ function runAgent(opts) {
   return run;
 }
 function startAgent({ prompt, cwd, tools, onDelta = () => {}, onStatus = () => {} }) {
-  const env = { ...process.env };
+  const env = claudeEnvironment(process.env);
   for (const k of SESSION_ENV) delete env[k];
   const t = CLAUDE_TOOLS[tools];
   const wide = t && settings().readAnywhere === true;
   const access = !t ? [] : ['--allowedTools', wide ? READ_ANYWHERE + ',' + t[1] : t[1], ...sourceDirs(cwd).flatMap((d) => ['--add-dir', d]), '--permission-mode', 'dontAsk'];
-  const child = spawn('claude', [
-    '-p', '--safe-mode', '--tools', t ? t[0] : '', ...access,
-    '--strict-mcp-config', '--no-session-persistence',
-    '--model', CLAUDE_MODEL, '--effort', CLAUDE_EFFORT, '--system-prompt', SYSTEM + (t && !wide ? NARROW : ''),
-    '--output-format', 'stream-json', '--include-partial-messages', '--verbose',
-  ], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  let child;
+  try {
+    child = spawnClaude([
+      '-p', ...claudeIsolationArgs(env), '--tools', t ? t[0] : '', ...access,
+      '--strict-mcp-config', '--no-session-persistence',
+      '--model', CLAUDE_MODEL, '--effort', CLAUDE_EFFORT, '--system-prompt', SYSTEM + (t && !wide ? NARROW : ''),
+      '--output-format', 'stream-json', '--include-partial-messages', '--verbose',
+    ], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  } catch (e) {
+    return {
+      done: Promise.resolve({ error: e.code === 'ENOENT' ? 'no_cli' : 'upstream_error', message: e.message, text: '' }),
+      exited: Promise.resolve(),
+      kill() {},
+    };
+  }
   let text = '';
   let stderr = '';
   let settle;
   const done = new Promise((r) => { settle = r; });
+  let settleExit;
+  const exited = new Promise((r) => { settleExit = r; });
   let over = false;
   const finish = (o) => { if (!over) { over = true; settle(o); } };
-  child.on('error', (e) => finish({ error: e.code === 'ENOENT' ? 'no_cli' : 'upstream_error', message: e.message, text }));
+  child.on('error', (e) => {
+    settleExit();
+    finish({ error: e.code === 'ENOENT' ? 'no_cli' : 'upstream_error', message: e.message, text });
+  });
   child.stdin.on('error', () => {});
   child.stdin.end(prompt);
   child.stderr.on('data', (b) => { stderr = (stderr + b).slice(-4000); });
@@ -545,16 +595,24 @@ function startAgent({ prompt, cwd, tools, onDelta = () => {}, onStatus = () => {
     }
   });
   child.on('close', () => {
+    settleExit();
     if (over) return;
     if (stderr.trim()) console.error(new Date().toISOString(), 'claude -p：', stderr.trim().slice(-800));
     finish(text ? { text, model: CLAUDE_MODEL } : { error: errorCode(stderr), message: stderr.trim().slice(-400), text });
   });
-  return { done, kill: () => { if (!over) { finish({ error: 'cancelled', text }); child.kill('SIGTERM'); } } };
+  return {
+    done,
+    exited,
+    kill: () => {
+      if (!over) finish({ error: 'cancelled', text });
+      killProcessTree(child);
+    },
+  };
 }
 
 function toolStatus(name, input) {
   const i = input ?? {};
-  const base = (f) => String(f ?? '').split('/').filter(Boolean).pop() ?? '';
+  const base = (f) => String(f ?? '').split(/[\\/]/).filter(Boolean).pop() ?? '';
   const cut = (v) => { const t = String(v ?? ''); return t.length > 40 ? t.slice(0, 40) + '…' : t; };
   if (name === 'Read') return '在读 ' + base(i.file_path);
   if (name === 'Grep') return '在搜「' + cut(i.pattern) + '」';

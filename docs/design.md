@@ -18,7 +18,7 @@ Vibe Learning 的页面和回答为什么是现在这样。多数是在真实使
 
 **删项目**：鼠标移到卡片上，右下角出一个灰字「删除」；点一下变成红字「确定删除」，再点才删，点到别处或过 5 秒恢复。删掉的项目挪进数据目录的 `_deleted/`，不是真删；正在给它开题、回答的 AI 一起停掉。
 
-**怎么打开**：就在浏览器里用网页，不做成有自己窗口的应用（网页更轻）。Mac 上有一个「Vibe Learning」图标（`mac/make-app.mjs` 做的），点它等于运行 `node serve.mjs`，不用开终端。应用的名字以后不改：改名会让用户桌面上、程序坞里的快捷方式失效。
+**怎么打开**：就在浏览器里用网页，不做成有自己窗口的应用（网页更轻）。Mac 上有一个「Vibe Learning」图标（`mac/make-app.mjs` 做的），Windows 上在开始菜单和桌面放「Vibe Learning」快捷方式（`windows/make-app.mjs` 做的，图标同样来自 `mac/icon.svg`），点它都等于运行 `node serve.mjs`，不用开终端、不弹黑框，启动失败会弹提示框。应用和快捷方式的名字以后不改：改名会让用户桌面上、程序坞里或开始菜单里的快捷方式失效。
 
 ## 学习页
 
@@ -74,7 +74,7 @@ Vibe Learning 的页面和回答为什么是现在这样。多数是在真实使
 
 ## 页面里的 AI
 
-页面把问题发给服务，服务调本机的 `claude -p`，用学习者自己 Claude Code 的登录和额度。不读 CLAUDE.md、技能和 MCP（`--safe-mode --strict-mcp-config`），在项目目录里运行。
+页面把问题发给服务，服务调本机的 `claude -p`，用学习者自己 Claude Code 的登录和额度。不读 CLAUDE.md、技能和 MCP（`--safe-mode --strict-mcp-config`；不支持 `--safe-mode` 的旧版自动退回空 `--setting-sources`、`--disable-slash-commands` 并通过 `--settings` 禁用 Hooks/记忆和 CLAUDE.md），在项目目录里运行。所有系统差异集中在 `platform.mjs`：Windows 上把 npm/pnpm 的 `.cmd` 包装脚本直接解析到目标 `.js` 入口并用 `node` 启动，不经 `cmd.exe` 拼接参数，避免中文、空格和 shell 特殊字符出错；隔离个人指令时，只从用户级 `~/.claude/settings.json` 按白名单继承连接、模型映射和代理环境变量，凭据不落盘。停服和删项目时会先优雅终止并等待正在运行的 AI 子进程退出，避免 Windows 残留子进程或锁住目录。
 
 - **能做的**：上网查；读这个项目的文件夹和 `topic.json` 里 `sources` 写的路径；往这个项目的 `files/` 里写。
 - **不能做的**：运行命令；写 `files/` 以外的地方；默认读不到电脑上别的文件。

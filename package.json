@@ -1,7 +1,7 @@
 {
   "name": "vibe-learning",
   "version": "1.0.0",
-  "description": "Vibe Learning：问一句，AI 边讲边画一张图讲给你听。在你自己的 Mac 上运行，用你自己的 Claude Code。",
+  "description": "Vibe Learning：问一句，AI 边讲边画一张图讲给你听。在你自己的电脑上运行（支持 Mac 和 Windows），用你自己的 Claude Code。",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -11,7 +11,8 @@
     "start": "node serve.mjs",
     "stop": "node serve.mjs stop",
     "setup": "node setup.mjs",
-    "check": "node check.mjs"
+    "check": "node check.mjs",
+    "test": "node --test test/*.test.mjs"
   },
   "engines": { "node": ">=18" }
 }
