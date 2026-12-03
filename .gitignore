@@ -3,3 +3,13 @@ node_modules/
 *.tmp
 # 维护者自己的笔记、课程工具、旧的提交记录：只在本机，不上传
 local/
+
+# Evolve 本地运行产物
+!/.evolve/
+/.evolve/*
+!/.evolve/openviking.json
+!/.evolve/evolution.json
+!/.evolve/skills/
+!/.evolve/agents/
+/.agent-memory/
+/.codegraph/
