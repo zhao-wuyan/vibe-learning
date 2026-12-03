@@ -42,7 +42,7 @@ omp plugin install https://github.com/zhao-wuyan/vibe-learning/releases/download
 **方法一（推荐）**：打开 Claude Code，把这句话发给它：
 
 ```
-帮我安装 Vibe Learning：https://github.com/Tasihi89/vibe-learning
+帮我安装 Vibe Learning：https://github.com/zhao-wuyan/vibe-learning
 ```
 
 一两分钟就装好。有图形桌面时浏览器会自己打开首页、生成「Vibe Learning」图标；无桌面 Linux 会自动在后台起好服务并提示访问地址。
@@ -52,20 +52,20 @@ omp plugin install https://github.com/zhao-wuyan/vibe-learning/releases/download
 Mac / Linux（终端）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Tasihi89/vibe-learning/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/zhao-wuyan/vibe-learning/main/install.sh | bash
 ```
 
 Windows（PowerShell，不需要 WSL 或管理员权限）：
 
 ```powershell
-irm https://raw.githubusercontent.com/Tasihi89/vibe-learning/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/zhao-wuyan/vibe-learning/main/install.ps1 | iex
 ```
 
 ### 给 Claude 看：帮用户安装时照这个做
 
 1. 按用户的系统运行对应的安装命令：
-   - Mac / Linux：`curl -fsSL https://raw.githubusercontent.com/Tasihi89/vibe-learning/main/install.sh | bash`
-   - Windows（PowerShell）：`irm https://raw.githubusercontent.com/Tasihi89/vibe-learning/main/install.ps1 | iex`
+   - Mac / Linux：`curl -fsSL https://raw.githubusercontent.com/zhao-wuyan/vibe-learning/main/install.sh | bash`
+   - Windows（PowerShell）：`irm https://raw.githubusercontent.com/zhao-wuyan/vibe-learning/main/install.ps1 | iex`
    它们会确认装了 Claude Code，把程序放到 `~/.claude/skills/vibe-learning/`（同时是一个 skill，以后用户打 `/vibe-learning` 就能用），没有 18 版以上的 Node 就下载一份只给它用的（放在 `~/.vibe-learning/_node/`），再生成图标和快捷方式（Mac 放「应用程序」和桌面，Windows 放开始菜单和桌面，Linux 有桌面时放应用菜单和桌面、无桌面自动跳过），最后拉起服务。不需要管理员权限。
 2. 中途出错，照报错的话处理。多半是网络：上 GitHub 或 nodejs.org 要开代理的，请用户打开代理再运行一次。
 3. 跑完，把最后「装好了」那一段原样转告用户。

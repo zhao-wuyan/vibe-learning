@@ -1,6 +1,6 @@
 ﻿# Vibe Learning：安装，或者更新到最新（Windows）。
 #
-#   irm https://raw.githubusercontent.com/Tasihi89/vibe-learning/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/zhao-wuyan/vibe-learning/main/install.ps1 | iex
 #
 # 做的事：
 #   1. 确认这台电脑上装了 Claude Code
@@ -17,7 +17,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 # 整个脚本包在函数里：用 irm … | iex 运行时先读完整个脚本再执行
 function Install-VibeLearning {
-  $repo = 'Tasihi89/vibe-learning'
+  $repo = 'zhao-wuyan/vibe-learning'
   $branch = 'main'
   $dir = if ($env:VIBE_LEARNING_DIR) { $env:VIBE_LEARNING_DIR } else { Join-Path $HOME '.claude\skills\vibe-learning' }
   $data = if ($env:VIBE_LEARNING_HOME) { $env:VIBE_LEARNING_HOME } else { Join-Path $HOME '.vibe-learning' }

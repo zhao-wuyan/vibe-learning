@@ -1,7 +1,7 @@
 #!/bin/bash
 # Vibe Learning：安装，或者更新到最新（支持 Mac 和 Linux，含无桌面服务器）。
 #
-#   curl -fsSL https://raw.githubusercontent.com/Tasihi89/vibe-learning/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/zhao-wuyan/vibe-learning/main/install.sh | bash
 #
 # 做的事：
 #   1. 确认这台电脑上装了 Claude Code
@@ -17,7 +17,7 @@ set -euo pipefail
 # 整个脚本包在 main 里：用 curl … | bash 运行时，bash 先读完整个脚本再执行
 main() {
 
-  REPO="Tasihi89/vibe-learning"
+  REPO="zhao-wuyan/vibe-learning"
   BRANCH="main"
   DIR="${VIBE_LEARNING_DIR:-$HOME/.claude/skills/vibe-learning}"
   DATA="${VIBE_LEARNING_HOME:-$HOME/.vibe-learning}"
