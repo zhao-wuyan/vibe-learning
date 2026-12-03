@@ -90,6 +90,13 @@ Vibe Learning 对 `~/.omp/agent/config.yml` 和 `~/.claude/settings.json` 严格
     { "t": "text", "md": "……" },
     { "t": "view", "kind": "flow", "…": "…" }
   ],
+  "trace": {                           // 可选：这次回答的思考过程与工具调用记录，按先后排成 steps（设置页开启「显示思考过程与工具调用」时在回答白框上方可展开）
+    "durationMs": 9200,
+    "steps": [
+      { "t": "think", "text": "……" },
+      { "t": "tool", "name": "read", "label": "在读 topic.json", "detail": "topic.json" }
+    ]
+  },
   "interrupted": true,                 // 可选：回答中途断了，存下的是收到的部分
   "marks": [                           // 可选：学习者在这个回答里标黄的地方
     { "start": 12, "end": 40, "text": "标记的原文" }  // 在回答文字（textContent）里的位置；对不上时按原文找

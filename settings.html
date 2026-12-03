@@ -78,6 +78,73 @@ textarea { resize: vertical; min-height: 88px; line-height: 1.55; }
 .mono { font-family: var(--f-mono); font-size: 13px; }
 .custom-input { margin-top: 6px; }
 
+/* 可搜索模型选择器（Combobox） */
+.mp { position: relative; }
+.mp.open { z-index: 60; }
+.mp-trigger {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 11px; border: 1px solid var(--rule); border-radius: 9px;
+  background: var(--sheet); color: var(--ink); font-size: 14px; text-align: left; cursor: pointer;
+  transition: border-color .15s, box-shadow .15s;
+}
+.mp-trigger:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); }
+.mp-trigger:focus-visible, .mp.open .mp-trigger {
+  outline: none; border-color: color-mix(in srgb, var(--accent) 60%, var(--rule));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.mp-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-chev { flex: none; color: var(--ink-3); transition: transform .16s ease; }
+.mp.open .mp-chev { transform: rotate(180deg); color: var(--accent); }
+.mp-pop {
+  position: absolute; top: calc(100% + 5px); left: 0;
+  min-width: 100%; width: max(100%, 340px); max-width: min(460px, calc(100vw - 44px));
+  background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px;
+  box-shadow: var(--shadow); overflow: hidden; z-index: 65;
+}
+.mp.align-right .mp-pop { left: auto; right: 0; }
+.mp-search-wrap {
+  display: flex; align-items: center; gap: 7px; padding: 8px 10px;
+  border-bottom: 1px solid var(--rule); background: color-mix(in srgb, var(--paper) 55%, var(--sheet));
+}
+.mp-search-ico { flex: none; color: var(--ink-3); }
+.mp-search {
+  flex: 1; min-width: 0; border: 0 !important; background: transparent !important;
+  padding: 2px 0 !important; font-size: 13.5px !important; box-shadow: none !important;
+}
+.mp-search:focus { outline: none; box-shadow: none !important; }
+.mp-count { flex: none; font: 11px/1 var(--f-mono); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.mp-clear {
+  flex: none; border: 0; background: none; color: var(--ink-3); cursor: pointer;
+  width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; padding: 0; font-size: 14px; line-height: 1;
+}
+.mp-clear:hover { background: var(--code-bg); color: var(--ink); }
+.mp-list { max-height: 300px; overflow-y: auto; padding: 5px; }
+.mp-group {
+  padding: 6px 8px 3px; font-size: 11px; font-weight: 600; color: var(--ink-3);
+  letter-spacing: .02em; position: sticky; top: -5px; background: var(--sheet); z-index: 1;
+}
+.mp-opt {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer;
+  padding: 7px 9px; border-radius: 8px; font-size: 13px; line-height: 1.35;
+}
+.mp-opt:hover, .mp-opt.hi { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.mp-opt.sel { background: var(--accent-soft); color: var(--accent); }
+.mp-opt.sel.hi { background: color-mix(in srgb, var(--accent) 18%, var(--sheet)); }
+.mp-opt-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+.mp-opt-title { font-family: var(--f-mono); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-opt.sel .mp-opt-title { font-weight: 600; }
+.mp-opt-sub { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-opt.sel .mp-opt-sub { color: color-mix(in srgb, var(--accent) 80%, var(--ink-2)); }
+.mp-opt-meta { flex: none; display: inline-flex; align-items: center; gap: 6px; font: 11px/1 var(--f-mono); color: var(--ink-3); }
+.mp-tag { padding: 2px 5px; border-radius: 5px; background: var(--code-bg); color: var(--ink-2); }
+.mp-opt.sel .mp-tag { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.mp-check { font-size: 13px; font-weight: 700; color: var(--accent); }
+.mp-empty { padding: 18px 10px; text-align: center; font-size: 12.5px; color: var(--ink-3); }
+@media (max-width: 640px) {
+  .mp-pop { width: 100%; max-width: 100%; }
+}
+
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 7px 14px; border: 1px solid var(--rule); border-radius: 9px;
@@ -403,13 +470,13 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
 
       <div class="grid-2">
         <div class="field">
-          <label for="omp-ask-select">回答模型 / OMP 角色（ask）</label>
-          <select id="omp-ask-select"></select>
+          <label for="omp-ask-trigger">回答模型 / OMP 角色（ask）</label>
+          <div class="mp" id="omp-ask-picker"></div>
           <input type="text" id="omp-ask-custom" class="mono custom-input" placeholder="如 @default 或 provider/model:high" hidden>
         </div>
         <div class="field">
-          <label for="omp-prepare-select">后台开题模型 / OMP 角色（prepare）</label>
-          <select id="omp-prepare-select"></select>
+          <label for="omp-prepare-trigger">后台开题模型 / OMP 角色（prepare）</label>
+          <div class="mp align-right" id="omp-prepare-picker"></div>
           <input type="text" id="omp-prepare-custom" class="mono custom-input" placeholder="如 @smol 或 provider/model:low" hidden>
         </div>
       </div>
@@ -494,6 +561,22 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
           <div>
             <div class="title">允许读取整台电脑的文件（<code>readAnywhere</code>）</div>
             <div class="desc" id="read-anywhere-desc">默认只读当前学习项目和 sources 里的目录；开启后 AI 可读取本机任意路径（仍禁止执行命令，写文件仍锁在 files/ 内）。</div>
+          </div>
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>学习页显示</h2>
+        <span class="sub">开着的学习页几秒内自动生效</span>
+      </div>
+      <div class="field">
+        <label class="check-row">
+          <input type="checkbox" id="show-thinking" checked>
+          <div>
+            <div class="title">显示思考过程与工具调用</div>
+            <div class="desc">开启后，回答时在上方滚动预览 AI 的思考文字和调用的工具，答完自动收起成可展开的折叠条；关闭后只显示简短状态。</div>
           </div>
         </label>
       </div>
@@ -1164,10 +1247,12 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
     isLoopback: true,
     page: 0,
     dirty: false,
+    catalogLoaded: false,
     catalog: { available: false, roles: {}, models: [] },
     settings: {
       backend: 'auto',
       toolMode: 'learn',
+      showThinking: true,
       readAnywhere: false,
       omp: { askModel: '@default', prepareModel: '@smol', thinking: 'inherit' },
       claude: { model: 'opus', effort: 'high' },
@@ -1207,28 +1292,40 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
     $('claude-section').classList.toggle('section-dim', b === 'omp');
   }
 
-  function populateModelSelect(selectEl, customEl, currentVal, fallbackRole) {
-    const val = String(currentVal || fallbackRole || '@default').trim();
+  function fmtCtxWin(n) {
+    if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return '';
+    if (n >= 1_000_000) {
+      const m = n / 1_000_000;
+      return (Math.abs(m - Math.round(m)) < 0.05 ? Math.round(m) : m.toFixed(1)) + 'M';
+    }
+    return Math.round(n / 1000) + 'k';
+  }
+
+  function buildCatalogEntries() {
     const roles = state.catalog?.roles || {};
     const models = Array.isArray(state.catalog?.models) ? state.catalog.models : [];
     const roleNames = Object.keys(roles);
-    selectEl.innerHTML = '';
-
-    const roleGroup = document.createElement('optgroup');
-    roleGroup.label = 'OMP 模型角色（modelRoles）';
+    const items = [];
     const listedValues = new Set();
+
     const preferredRoles = ['default', 'slow', 'plan', 'smol', ...roleNames.filter((r) => !['default', 'slow', 'plan', 'smol'].includes(r))];
     for (const r of preferredRoles) {
       if (!(r in roles) && r !== 'default' && r !== 'smol') continue;
       const optVal = '@' + r;
       if (listedValues.has(optVal)) continue;
       listedValues.add(optVal);
-      const opt = document.createElement('option');
-      opt.value = optVal;
-      opt.textContent = roles[r] ? `@${r}  →  ${roles[r]}` : `@${r}（OMP 默认）`;
-      roleGroup.appendChild(opt);
+      const target = roles[r] || '';
+      const display = target ? `@${r} → ${target}` : `@${r}（OMP 默认）`;
+      items.push({
+        group: 'OMP 模型角色（modelRoles）',
+        value: optVal,
+        title: optVal,
+        sub: target || 'OMP 默认角色',
+        display,
+        badge: '',
+        search: `${optVal} ${r} ${target} role 角色`.toLowerCase(),
+      });
     }
-    selectEl.appendChild(roleGroup);
 
     if (models.length) {
       const byProvider = new Map();
@@ -1238,40 +1335,343 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
         byProvider.get(p).push(m);
       }
       for (const [provider, list] of byProvider.entries()) {
-        const grp = document.createElement('optgroup');
-        grp.label = `模型 · ${provider}`;
+        const group = `模型 · ${provider}`;
         for (const m of list) {
           if (listedValues.has(m.selector)) continue;
           listedValues.add(m.selector);
-          const opt = document.createElement('option');
-          opt.value = m.selector;
-          const thinkHint = m.thinking?.length ? ` [${m.thinking.join('/')}]` : '';
-          opt.textContent = `${m.selector}${thinkHint}`;
-          grp.appendChild(opt);
+          const ctx = fmtCtxWin(m.contextWindow);
+          const thinkHint = m.thinking?.length ? m.thinking.join('/') : '';
+          const subParts = [];
+          if (m.name && m.name !== m.id && m.name !== m.selector) subParts.push(m.name);
+          if (thinkHint) subParts.push(`思考：${thinkHint}`);
+          items.push({
+            group,
+            value: m.selector,
+            title: m.selector,
+            sub: subParts.join(' · '),
+            display: m.selector,
+            badge: ctx,
+            search: `${m.selector} ${m.id || ''} ${m.name || ''} ${provider} ${ctx} ${thinkHint}`.toLowerCase(),
+          });
         }
-        if (grp.children.length) selectEl.appendChild(grp);
       }
     }
+    return { items, listedValues };
+  }
 
-    const customOpt = document.createElement('option');
-    customOpt.value = CUSTOM_VAL;
-    customOpt.textContent = '手动输入角色或模型选择器…';
-    selectEl.appendChild(customOpt);
+  const allPickers = [];
 
-    if (listedValues.has(val)) {
-      selectEl.value = val;
-      customEl.hidden = true;
-      customEl.value = val;
-    } else {
-      selectEl.value = CUSTOM_VAL;
-      customEl.hidden = false;
-      customEl.value = val;
+  class ModelPicker {
+    constructor(hostEl, customEl, { triggerId, fallback, onChange }) {
+      this.host = hostEl;
+      this.customEl = customEl;
+      this.fallback = fallback;
+      this.onChange = onChange;
+      this.value = fallback;
+      this.items = [];
+      this.listedValues = new Set();
+      this.filtered = [];
+      this.hiIndex = 0;
+      this.isOpen = false;
+
+      hostEl.innerHTML = `
+        <button type="button" class="mp-trigger" id="${triggerId}" aria-haspopup="listbox" aria-expanded="false">
+          <span class="mp-label"></span>
+          <svg class="mp-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="mp-pop" hidden>
+          <div class="mp-search-wrap">
+            <svg class="mp-search-ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.6 10.6L14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <input type="text" class="mp-search" placeholder="搜索角色、厂商或模型名（空格分词）" aria-label="搜索模型">
+            <span class="mp-count"></span>
+            <button type="button" class="mp-clear" title="清空搜索" aria-label="清空搜索" hidden>×</button>
+          </div>
+          <div class="mp-list" role="listbox"></div>
+        </div>
+      `;
+
+      this.trigger = hostEl.querySelector('.mp-trigger');
+      this.labelEl = hostEl.querySelector('.mp-label');
+      this.pop = hostEl.querySelector('.mp-pop');
+      this.searchEl = hostEl.querySelector('.mp-search');
+      this.countEl = hostEl.querySelector('.mp-count');
+      this.clearBtn = hostEl.querySelector('.mp-clear');
+      this.listEl = hostEl.querySelector('.mp-list');
+
+      this.trigger.addEventListener('click', () => (this.isOpen ? this.close() : this.open()));
+      this.trigger.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          this.open();
+        }
+      });
+      this.searchEl.addEventListener('input', (e) => {
+        e.stopPropagation();
+        this.clearBtn.hidden = !this.searchEl.value;
+        this.renderList(true);
+      });
+      this.searchEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          this.close(true);
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          this.moveHi(1);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          this.moveHi(-1);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (this.filtered[this.hiIndex]) this.select(this.filtered[this.hiIndex].value, true);
+        }
+      });
+      this.clearBtn.addEventListener('click', () => {
+        this.searchEl.value = '';
+        this.clearBtn.hidden = true;
+        this.renderList(true);
+        this.searchEl.focus();
+      });
+      this.listEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.mp-opt');
+        if (!btn) return;
+        this.select(btn.dataset.val, true);
+      });
+      this.listEl.addEventListener('mousemove', (e) => {
+        const btn = e.target.closest('.mp-opt');
+        if (!btn) return;
+        const idx = Number(btn.dataset.idx);
+        if (Number.isInteger(idx) && idx !== this.hiIndex) {
+          this.hiIndex = idx;
+          this.updateHiDom();
+        }
+      });
+
+      allPickers.push(this);
+    }
+
+    setCatalog({ items, listedValues }, currentVal) {
+      this.items = items;
+      this.listedValues = listedValues;
+      this.setValue(currentVal ?? this.getValue(), false);
+    }
+
+    setValue(rawVal, notify = false) {
+      const val = String(rawVal || this.fallback || '@default').trim();
+      if (val === CUSTOM_VAL) {
+        this.value = CUSTOM_VAL;
+        this.customEl.hidden = false;
+      } else if (this.listedValues.has(val)) {
+        this.value = val;
+        this.customEl.hidden = true;
+        this.customEl.value = val;
+      } else if (state.catalogLoaded && this.items.length) {
+        this.value = CUSTOM_VAL;
+        this.customEl.hidden = false;
+        this.customEl.value = val;
+      } else {
+        this.value = val;
+        this.customEl.hidden = true;
+        this.customEl.value = val;
+      }
+      this.updateTrigger();
+      if (notify && this.onChange) this.onChange(this.getValue());
+    }
+
+    getValue() {
+      if (this.value === CUSTOM_VAL) return this.customEl.value.trim() || this.fallback;
+      return String(this.value || '').trim() || this.fallback;
+    }
+
+    updateTrigger() {
+      const cur = this.getValue();
+      const found = this.items.find((x) => x.value === this.value);
+      const text = this.value === CUSTOM_VAL
+        ? (cur ? `自定义：${cur}` : '手动输入角色或模型选择器…')
+        : (found ? found.display : cur);
+      this.labelEl.textContent = text;
+      this.trigger.title = text;
+    }
+
+    select(val, user) {
+      this.close(false);
+      if (val === CUSTOM_VAL) {
+        this.value = CUSTOM_VAL;
+        this.customEl.hidden = false;
+        this.updateTrigger();
+        this.customEl.focus();
+        if (user && this.onChange) this.onChange(this.getValue());
+        return;
+      }
+      if (!this.listedValues.has(val)) {
+        this.value = CUSTOM_VAL;
+        this.customEl.hidden = false;
+        this.customEl.value = val;
+        this.updateTrigger();
+        if (user && this.onChange) this.onChange(this.getValue());
+        return;
+      }
+      this.value = val;
+      this.customEl.hidden = true;
+      this.customEl.value = val;
+      this.updateTrigger();
+      this.trigger.focus();
+      if (user && this.onChange) this.onChange(this.getValue());
+    }
+
+    open() {
+      for (const p of allPickers) if (p !== this && p.isOpen) p.close(false);
+      this.isOpen = true;
+      this.host.classList.add('open');
+      this.pop.hidden = false;
+      this.trigger.setAttribute('aria-expanded', 'true');
+      this.searchEl.value = '';
+      this.clearBtn.hidden = true;
+      this.renderList(false);
+      this.searchEl.focus();
+      const selEl = this.listEl.querySelector('.mp-opt.sel');
+      if (selEl) selEl.scrollIntoView({ block: 'nearest' });
+    }
+
+    close(refocus = false) {
+      if (!this.isOpen) return;
+      this.isOpen = false;
+      this.host.classList.remove('open');
+      this.pop.hidden = true;
+      this.trigger.setAttribute('aria-expanded', 'false');
+      if (refocus) this.trigger.focus();
+    }
+
+    moveHi(delta) {
+      if (!this.filtered.length) return;
+      this.hiIndex = (this.hiIndex + delta + this.filtered.length) % this.filtered.length;
+      this.updateHiDom(true);
+    }
+
+    updateHiDom(scroll = false) {
+      this.listEl.querySelectorAll('.mp-opt').forEach((el) => {
+        const on = Number(el.dataset.idx) === this.hiIndex;
+        el.classList.toggle('hi', on);
+        if (on && scroll) el.scrollIntoView({ block: 'nearest' });
+      });
+    }
+
+    renderList(resetScroll) {
+      const q = this.searchEl.value.trim();
+      const terms = q ? q.toLowerCase().split(/\s+/).filter(Boolean) : [];
+      const matched = terms.length
+        ? this.items.filter((it) => terms.every((t) => it.search.includes(t)))
+        : this.items.slice();
+
+      const out = matched.slice();
+      if (q && !this.listedValues.has(q)) {
+        out.push({
+          group: '手动输入',
+          value: q,
+          title: `使用「${q}」`,
+          sub: '直接设为自定义角色或模型选择器',
+          badge: '自定义',
+        });
+      } else {
+        out.push({
+          group: '其他',
+          value: CUSTOM_VAL,
+          title: '手动输入角色或模型选择器…',
+          sub: '填写未列出或带 :thinking 后缀的选择器',
+          badge: '',
+        });
+      }
+
+      this.filtered = out;
+      const selIdx = out.findIndex((x) => x.value === this.value);
+      this.hiIndex = !terms.length && selIdx >= 0 ? selIdx : 0;
+      this.countEl.textContent = terms.length ? `${matched.length} / ${this.items.length}` : `${this.items.length}`;
+
+      this.listEl.innerHTML = '';
+      if (!matched.length && !q) {
+        const empty = document.createElement('div');
+        empty.className = 'mp-empty';
+        empty.textContent = '暂无可用模型，请点击下方手动输入。';
+        this.listEl.appendChild(empty);
+      }
+
+      const frag = document.createDocumentFragment();
+      let lastGroup = '';
+      out.forEach((it, idx) => {
+        if (it.group && it.group !== lastGroup) {
+          lastGroup = it.group;
+          const g = document.createElement('div');
+          g.className = 'mp-group';
+          g.textContent = it.group;
+          frag.appendChild(g);
+        }
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isSel = it.value === this.value;
+        btn.className = 'mp-opt' + (isSel ? ' sel' : '') + (idx === this.hiIndex ? ' hi' : '');
+        btn.dataset.val = it.value;
+        btn.dataset.idx = String(idx);
+        btn.setAttribute('role', 'option');
+        btn.setAttribute('aria-selected', isSel ? 'true' : 'false');
+
+        const main = document.createElement('span');
+        main.className = 'mp-opt-main';
+        const title = document.createElement('span');
+        title.className = 'mp-opt-title';
+        title.textContent = it.title;
+        main.appendChild(title);
+        if (it.sub) {
+          const sub = document.createElement('span');
+          sub.className = 'mp-opt-sub';
+          sub.textContent = it.sub;
+          main.appendChild(sub);
+        }
+        btn.appendChild(main);
+
+        if (it.badge || isSel) {
+          const meta = document.createElement('span');
+          meta.className = 'mp-opt-meta';
+          if (it.badge) {
+            const tag = document.createElement('span');
+            tag.className = 'mp-tag';
+            tag.textContent = it.badge;
+            meta.appendChild(tag);
+          }
+          if (isSel) {
+            const chk = document.createElement('span');
+            chk.className = 'mp-check';
+            chk.textContent = '✓';
+            meta.appendChild(chk);
+          }
+          btn.appendChild(meta);
+        }
+        frag.appendChild(btn);
+      });
+      this.listEl.appendChild(frag);
+      if (resetScroll) this.listEl.scrollTop = 0;
     }
   }
 
-  function readModelValue(selectEl, customEl, fallback) {
-    if (selectEl.value === CUSTOM_VAL) return customEl.value.trim() || fallback;
-    return selectEl.value.trim() || fallback;
+  document.addEventListener('pointerdown', (e) => {
+    for (const p of allPickers) {
+      if (p.isOpen && !p.host.contains(e.target)) p.close(false);
+    }
+  });
+
+  const askPicker = new ModelPicker($('omp-ask-picker'), $('omp-ask-custom'), {
+    triggerId: 'omp-ask-trigger',
+    fallback: '@default',
+    onChange: () => { state.dirty = true; setStatus(''); },
+  });
+  const preparePicker = new ModelPicker($('omp-prepare-picker'), $('omp-prepare-custom'), {
+    triggerId: 'omp-prepare-trigger',
+    fallback: '@smol',
+    onChange: () => { state.dirty = true; setStatus(''); },
+  });
+
+  function refreshPickers(askVal, prepareVal) {
+    const entries = buildCatalogEntries();
+    askPicker.setCatalog(entries, askVal);
+    preparePicker.setCatalog(entries, prepareVal);
   }
 
   function applySettingsData(d) {
@@ -1296,6 +1696,7 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
 
     $('backend').value = state.settings.backend || 'auto';
     $('tool-mode').value = state.settings.toolMode || 'learn';
+    $('show-thinking').checked = state.settings.showThinking !== false;
     effortSlider.setValue(state.settings.omp?.thinking || 'inherit', { snap: true, user: false });
     $('claude-model').value = state.settings.claude?.model || 'opus';
     $('claude-effort').value = state.settings.claude?.effort || 'high';
@@ -1310,8 +1711,7 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
       $('read-anywhere-desc').textContent = '仅限本机浏览器（127.0.0.1）修改此权限，当前通过局域网访问，已锁定只读。';
     }
 
-    populateModelSelect($('omp-ask-select'), $('omp-ask-custom'), state.settings.omp?.askModel, '@default');
-    populateModelSelect($('omp-prepare-select'), $('omp-prepare-custom'), state.settings.omp?.prepareModel, '@smol');
+    refreshPickers(state.settings.omp?.askModel, state.settings.omp?.prepareModel);
     updateLowThinkingWarn();
     updateBackendVisuals();
     state.dirty = false;
@@ -1332,14 +1732,14 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
   async function loadCatalog(refresh = false) {
     $('btn-refresh').disabled = true;
     $('catalog-status').textContent = refresh ? '正在重新扫描本机 OMP 角色与模型…' : '正在读取本机 OMP 角色与模型目录…';
-    const prevAsk = readModelValue($('omp-ask-select'), $('omp-ask-custom'), state.settings.omp?.askModel || '@default');
-    const prevPrepare = readModelValue($('omp-prepare-select'), $('omp-prepare-custom'), state.settings.omp?.prepareModel || '@smol');
     try {
       const r = await fetch('/api/omp/catalog' + (refresh ? '?refresh=1' : ''), { cache: 'no-store' });
       const cat = await r.json();
       state.catalog = cat;
-      populateModelSelect($('omp-ask-select'), $('omp-ask-custom'), prevAsk, '@default');
-      populateModelSelect($('omp-prepare-select'), $('omp-prepare-custom'), prevPrepare, '@smol');
+      state.catalogLoaded = true;
+      const curAsk = state.dirty ? askPicker.getValue() : (state.settings.omp?.askModel || askPicker.getValue() || '@default');
+      const curPrepare = state.dirty ? preparePicker.getValue() : (state.settings.omp?.prepareModel || preparePicker.getValue() || '@smol');
+      refreshPickers(curAsk, curPrepare);
       if (!cat.available) {
         $('catalog-status').textContent = '本机未检测到 omp 命令，仍可手动输入选择器或切到 Claude Code。';
       } else {
@@ -1348,22 +1748,15 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
         $('catalog-status').textContent = `已读取 ${rc} 个角色、${mc} 个可用模型${cat.error ? '（部分读取异常）' : ''}`;
       }
     } catch {
+      state.catalogLoaded = true;
       $('catalog-status').textContent = '读取 OMP 目录失败，可以手动输入角色或模型选择器。';
     } finally {
       $('btn-refresh').disabled = false;
     }
   }
 
-  $('omp-ask-select').addEventListener('change', () => {
-    $('omp-ask-custom').hidden = $('omp-ask-select').value !== CUSTOM_VAL;
-    if ($('omp-ask-select').value === CUSTOM_VAL) $('omp-ask-custom').focus();
-    state.dirty = true;
-  });
-  $('omp-prepare-select').addEventListener('change', () => {
-    $('omp-prepare-custom').hidden = $('omp-prepare-select').value !== CUSTOM_VAL;
-    if ($('omp-prepare-select').value === CUSTOM_VAL) $('omp-prepare-custom').focus();
-    state.dirty = true;
-  });
+  $('omp-ask-custom').addEventListener('input', () => askPicker.updateTrigger());
+  $('omp-prepare-custom').addEventListener('input', () => preparePicker.updateTrigger());
   $('backend').addEventListener('change', () => { updateBackendVisuals(); state.dirty = true; });
   $('settings-form').addEventListener('input', () => { state.dirty = true; setStatus(''); });
   $('btn-refresh').addEventListener('click', () => loadCatalog(true));
@@ -1375,9 +1768,10 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
     const payload = {
       backend: $('backend').value,
       toolMode: $('tool-mode').value,
+      showThinking: $('show-thinking').checked,
       omp: {
-        askModel: readModelValue($('omp-ask-select'), $('omp-ask-custom'), '@default'),
-        prepareModel: readModelValue($('omp-prepare-select'), $('omp-prepare-custom'), '@smol'),
+        askModel: askPicker.getValue(),
+        prepareModel: preparePicker.getValue(),
         thinking: $('omp-thinking').value,
       },
       claude: {
@@ -1421,7 +1815,7 @@ code { font-family: var(--f-mono); font-size: 12.5px; padding: 1px 5px; border-r
     } catch { /* 服务重启中 */ }
   }, 4000);
 
-  loadSettings().then(() => loadCatalog(false));
+  Promise.all([loadSettings(), loadCatalog(false)]);
 })();
 </script>
 </html>

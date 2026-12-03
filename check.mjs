@@ -36,6 +36,7 @@ const fixture = {
   id: 'zz-check', at: '9999-01-01T00:00:00Z', q: '（排版检查用的样例：11 种图）',
   marks: [{ start: 0, end: 5, text: '一句话回答' }],
   qmarks: [{ start: 1, end: 5, text: '排版检查' }],
+  trace: { durationMs: 6200, steps: [{ t: 'think', text: '先理清概念层次，再决定配哪几张图。' }, { t: 'tool', name: 'read', label: '在读 topic.json', detail: 'topic.json' }] },
   blocks: [
     { t: 'text', md: '一句话回答，带 **加粗** 和 `代码`。' },
     // 自己画的图：带箭头 marker（id 会被改名）、一段混进来的脚本和外部图片（要被去掉）
@@ -162,6 +163,30 @@ const runner = `<script>
       if (svg.getBoundingClientRect().width > svg.closest('.view-fig').getBoundingClientRect().width + 2) out.push({ where, kind: '画的图比回答区宽', detail: '' });
     }
     if (window.__BAD) out.push({ where, kind: '画的图里的脚本跑起来了', detail: '' });
+    if (where === '学习流') {
+      const qaEl = document.querySelector('#main .qa[data-qa="zz-check"]');
+      const tr = qaEl && qaEl.querySelector(':scope > details.trace');
+      if (!tr) out.push({ where, kind: '回答上方缺少可展开的思考过程折叠条', detail: '' });
+      else {
+        if (tr.closest('.a')) out.push({ where, kind: '思考过程误放进了 .a 正文内部', detail: '' });
+        if (tr.open) out.push({ where, kind: '已完成回答的思考过程默认没有收起', detail: '' });
+        if (!tr.querySelector('.tr-think') || !tr.querySelector('.tr-tool')) out.push({ where, kind: '思考过程里缺少思考文字或工具调用项', detail: '' });
+      }
+    }
+    const meters = document.getElementById('ask-meters');
+    const ctxTxt = document.getElementById('ctx-text');
+    const tpsTxt = document.getElementById('tps-text');
+    const comp = document.querySelector('.composer .composer-in');
+    if (!meters || !ctxTxt || !tpsTxt) out.push({ where, kind: '提问框底栏缺少上下文或吞吐指示器', detail: '' });
+    else {
+      if (!/^[\\d.]+[kM]?\\/[\\d.]+[kM]?\\s·\\s(?:<1|\\d+)%$/.test((ctxTxt.textContent || '').trim())) out.push({ where, kind: '上下文指示器格式不对', detail: ctxTxt.textContent || '' });
+      if (!/tok\\/s$/.test((tpsTxt.textContent || '').trim())) out.push({ where, kind: '吞吐指示器格式不对', detail: tpsTxt.textContent || '' });
+      if (comp) {
+        const cr = comp.getBoundingClientRect();
+        const mr = meters.getBoundingClientRect();
+        if (mr.right > cr.right + 2 || mr.left < cr.left - 2) out.push({ where, kind: '底栏指示器超出了输入框宽度', detail: '' });
+      }
+    }
     pageScroll(where);
   }
   const sample = () => document.querySelector('#main .qa[data-qa="zz-check"] .a');

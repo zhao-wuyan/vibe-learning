@@ -41,7 +41,7 @@ Vibe Learning 的页面和回答为什么是现在这样。多数是在真实使
 
 **页的颜色**：重点的备注页可以标颜色，18 种淡色（黄色留给标记）。
 
-**输入框**：一个圆角的整体，右下角一个圆按钮（向上的箭头）。没写字时按钮是灰的；正在回答时换成「停止」。
+**输入框**：一个圆角的整体，右下角一个圆按钮（向上的箭头）。没写字时按钮是灰的；正在回答时换成「停止」。圆按钮左侧齐平内嵌两个安静的 11.5px 等宽灰字指示器（手机窄屏自动折到框内第二行，平时不额外增厚底栏）：上下文圆环与量级占比（如 `36k/200k · 18%`，超过 70% 变琥珀色、90% 变红，空闲时按当前页待发材料估算，回答中和答完用服务端真实 `usage` 校准）和实时输出流速（`tok/s`，按最近 1.5 秒滑动窗口平滑计算并包含思考增量，答完后保留最后一次实时数值）。输入框下面只在有状态（连接中、连不上、正在回答）时才显示一行灰字。
 
 ## 复述
 
@@ -76,13 +76,13 @@ Vibe Learning 的页面和回答为什么是现在这样。多数是在真实使
 
 页面把问题发给服务，服务默认优先调本机的 `omp -p --mode json`（未安装 OMP 时在 `auto` 模式下自动回退到 `claude -p`），用学习者自己本机 CLI 的登录和额度。
 
-- **ADR-1（OMP 进程级守卫扩展 `omp-guard.mjs`）**：OMP 命令行没有类似 Claude Code `Edit(./files/**)` 的路径粒度白名单参数，而页面 AI 会上网查资料、面临网页提示词注入风险。因此每个 OMP 子进程固定以 `--no-tools --tools <白名单> --trusted-extension <omp-guard.mjs> --no-session --no-context-files --no-skills --no-rules --no-lsp --no-title --auto-approve -p --mode json` 启动（提示词走 stdin 管道）。`--no-tools` 关闭用户全局 MCP、LSP、记忆与其他扩展；`--trusted-extension` 以 fail-closed 方式只加载 `omp-guard.mjs`，在 `tool_call` 阶段按规范化路径（解析符号链接与 `..`）拦截：`write`/`edit` 严格限定在 `<项目>/files/**`，未开 `readAnywhere` 时 `read`/`grep`/`glob` 限定在项目目录与 `sources`，`local` 模式下拦截 `read` 的远程 URL，并彻底禁止 `bash`/`eval`/`task`。
+- **ADR-1（OMP 进程级守卫扩展 `omp-guard.mjs`）**：OMP 命令行没有类似 Claude Code `Edit(./files/**)` 的路径粒度白名单参数，而页面 AI 会上网查资料、面临网页提示词注入风险。因此每个 OMP 子进程固定以 `--no-tools --tools <白名单> --trusted-extension <omp-guard.mjs> --no-session --no-context-files --no-skills --no-rules --no-lsp --no-title --auto-approve -p --mode json` 启动（提示词走 stdin 管道）。`--no-tools` 关闭用户全局 MCP、LSP、记忆与其他扩展；`--trusted-extension` 以 fail-closed 方式只加载 `omp-guard.mjs`，在 `tool_call` 阶段按规范化路径（解析符号链接与 `..`）拦截：`write`/`edit` 严格限定在 `<项目>/files/**`，未开 `readAnywhere` 时 `read`/`grep`/`glob` 限定在项目目录与 `sources`，`local` 模式下拦截 `read` 的远程 URL，并彻底禁止 `bash`/`eval`/`task`。**omp 19.2 起的退让**：omp 不再允许 `--no-tools` 和 `--trusted-extension` 同时出现（启动即报 `--no-tools cannot be combined with … --trusted-extension`），服务碰到就自动去掉守卫重启一次并记住。这类 omp 上只剩 `--no-tools --tools` 白名单这一道硬边界（没有 MCP、记忆、扩展、`bash`/`eval`/`task`，白名单外的工具根本不存在），路径限制退回提示词约束。
 - **ADR-2（只读 OMP 目录 + 仅本机可改敏感项）**：设置页放在下划线保留路由 `/_settings/`（与 `/_course/`、`_vendor/` 一致，避免与学习项目 `SLUG` 冲突）。设置页异步调用 `omp config get modelRoles --json` 与 `omp models --json`（30 秒缓存）**只读**展示 OMP 角色和模型，所有配置只存进 `~/.vibe-learning/settings.json` 与 `profile.json`，绝不改写 `~/.omp/agent/config.yml`。考虑到服务会自动监听 EasyTier 虚拟网卡供局域网设备访问，网页不开放 `host`/`trustedHosts` 与可执行文件路径编辑，且 `PUT /api/settings` 修改 `readAnywhere` 以及 `POST /api/new` 传入本地 `sources`（供 `/vibe-learning --here` 使用）严格校验来源 TCP 为本机回环（`isLoopbackIp`），非本机返回 `403 loopback_only`。
 - **Claude Code 备用引擎**：仍保留完整的 `claude -p` 隔离与白名单机制（`--safe-mode --strict-mcp-config`、按白名单继承 `~/.claude/settings.json` 里的连接/代理变量、凭据不落盘、Windows `.cmd` shim 直接解析到 `.js` 入口）。停服和删项目时会先优雅终止并等待正在运行的 AI 子进程退出。
 - **能做的 / 不能做的**：默认（`learn` 模式）上网查、读项目目录和 `sources`、只写 `files/`；可在 `/_settings/` 切到 `local`（仅本地只读、禁联网禁写，后台开题同步生效）或 `none`（纯问答无工具）。始终禁止运行命令。
 - **思考力度与画图质量**：实测低思考力度（`low`/`minimal`/`off`）常把 JSON 或 SVG 写坏导致页面丢字丢图。OMP 角色本身通常已带 `:thinking` 后缀，因此设置页思考力度默认「跟随角色/模型默认（`inherit`）」，仅在显式覆写时传 `--thinking`，选低档位时给出单行轻提示；「回答」默认走 `@default`，「后台开题」默认走 `@smol`（没有则回退 `@default`）。
 
-回答是流式显示的：文字边写边出，图随着内容到达一步步画出来（模板里的 `repair` 把还没写完的 JSON 补全了先画）。它查资料时，页面上显示「在读 xxx」「在看网页 xxx」「在网上搜 xxx」。
+回答是流式显示的：文字边写边出，图随着内容到达一步步画出来（模板里的 `repair` 把还没写完的 JSON 补全了先画）。它查资料时，页面上显示「在读 xxx」「在看网页 xxx」「在网上搜 xxx」。设置页默认开启「显示思考过程与工具调用」（`showThinking`）：采用卡片顶盖抽屉样式——思考和调工具期间是一张「浅灰圆角顶盖 + 纯白无滚动条滚动框」的连体卡片（右侧顶盖显示当前工具），正文开始流出后顶盖无缝接在回答白框顶部并自动收起；答完保存进 `qa.trace`，仍以浅灰顶盖连体贴在回答白框正上方（DOM 位于 `.a` 外部，不干扰标记和备注的字符偏移），点顶盖可像抽屉一样展开按先后回看。关闭该开关后学习页几秒内自动隐藏，只显示简短状态。
 
 它没有记忆。每次提问，页面把这些一起发过去：学习者是谁、项目、资料在哪、底稿、回答格式、这一页是怎么一路长出来的、这一页最近 5 个问答、是不是在备注卡片里问的，和问题本身。
 

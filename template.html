@@ -175,19 +175,110 @@ button.trail-i:hover { color: var(--accent); }
 @keyframes pulse { 50% { opacity: .25; } }
 .a-text.typing > :last-child::after { content: ""; display: inline-block; width: .45em; height: 1.05em; margin-left: 3px; vertical-align: -.15em; border-radius: 2px; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
 .saved { align-self: flex-start; border: 1px solid var(--ok); background: var(--ok-soft); color: var(--ok); border-radius: 8px; padding: 6px 12px; font-size: 13.5px; cursor: pointer; text-align: left; }
+/* 思考过程与工具调用（方案 3：浅灰圆角顶盖 + 白框连体抽屉；DOM 放在 .a 外部以保护标记/备注偏移） */
+.trace {
+  margin: 0; border: 1px solid var(--rule); border-bottom: 0;
+  border-radius: var(--r) var(--r) 0 0; overflow: hidden;
+  background: color-mix(in srgb, var(--paper) 60%, var(--sheet));
+}
+.trace > summary {
+  list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 18px; font-size: 12.5px; line-height: 1.4; color: var(--ink-3);
+  cursor: pointer; user-select: none; transition: background .15s, color .15s;
+}
+.trace > summary::-webkit-details-marker { display: none; }
+.trace > summary:hover { background: color-mix(in srgb, var(--ink) 3.5%, transparent); color: var(--ink-2); }
+.tr-sum-l { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.tr-sum-r { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-3); max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-chev { flex: none; transition: transform .16s ease; opacity: .75; }
+.trace[open] > summary .tr-chev, .tr-live.full .tr-chev, .tr-live.peek .tr-chev { transform: rotate(90deg); }
+.trace-body {
+  padding: 12px 18px; border-top: 1px solid var(--rule); background: var(--sheet);
+  display: flex; flex-direction: column; gap: 8px; overflow-y: auto; max-height: 320px;
+  scrollbar-width: none;
+}
+.trace-body::-webkit-scrollbar, .tr-live-body::-webkit-scrollbar { display: none; }
+.trace + .a, #pending-trace:not(:empty) + .a {
+  border-top-left-radius: 0; border-top-right-radius: 0;
+}
+#pending-trace:empty { display: none; }
+.tr-live {
+  border: 1px solid var(--rule); border-radius: var(--r); overflow: hidden;
+  background: var(--sheet); box-shadow: var(--shadow);
+}
+.tr-live.attached {
+  border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: none;
+}
+.tr-live-head {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  border: 0; background: color-mix(in srgb, var(--paper) 60%, var(--sheet));
+  padding: 9px 18px; font-size: 12.5px; line-height: 1.4; color: var(--ink-2);
+  cursor: pointer; user-select: none; text-align: left; transition: background .15s, color .15s;
+}
+.tr-live-head:hover { background: color-mix(in srgb, var(--ink) 4%, color-mix(in srgb, var(--paper) 60%, var(--sheet))); }
+.tr-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; flex: none; }
+.tr-live-body {
+  padding: 12px 18px; border-top: 1px solid var(--rule); background: var(--sheet);
+  display: flex; flex-direction: column; gap: 8px; overflow-y: auto; max-height: 320px;
+  scrollbar-width: none;
+}
+.tr-live.peek .tr-live-body {
+  height: 88px; max-height: 88px; padding: 10px 18px;
+  -webkit-mask-image: linear-gradient(transparent, #000 20px);
+  mask-image: linear-gradient(transparent, #000 20px);
+}
+.tr-live.closed .tr-live-body { display: none; }
+.tr-think {
+  font-size: 13px; line-height: 1.65; color: var(--ink-2);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.tr-live.peek .tr-think { font-size: 12.5px; line-height: 1.6; color: var(--ink-3); }
+.tr-tool {
+  display: flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 7px;
+  background: color-mix(in srgb, var(--paper) 75%, var(--sheet));
+  border: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
+  font-size: 12px; line-height: 1.4; color: var(--ink-2);
+}
+.tr-tool-ico { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+.tr-tool.run .tr-tool-ico { background: var(--accent); animation: pulse 1.1s ease-in-out infinite; }
+.tr-tool.err .tr-tool-ico { background: var(--r-contrast); }
+.tr-tool-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-tool-tag { flex: none; font: 11px/1 var(--f-mono); color: var(--ink-3); }
+.tr-tool-st { flex: none; font-size: 11px; color: var(--ok); }
+.tr-tool.err .tr-tool-st { color: var(--r-contrast); }
+.tr-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 8px; border-radius: 99px;
+  background: var(--sheet); border: 1px solid var(--rule);
+  font-size: 11.5px; color: var(--ink-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .composer { border-top: 1px solid var(--rule); background: var(--sheet); }
-.composer .grid { padding-top: 10px; padding-bottom: 12px; }
+.composer .grid { padding-top: 8px; padding-bottom: 9px; }
 /* 输入框：一个圆角的整体，右下角嵌一个圆按钮。没写字时按钮是灰的；正在回答时换成「停止」 */
-.ask-row { display: flex; gap: 8px; align-items: flex-end; border: 1px solid var(--rule); border-radius: 16px; background: var(--paper); padding: 6px 6px 6px 14px; transition: border-color .15s, box-shadow .15s; }
+.ask-row { display: flex; gap: 8px; align-items: flex-end; border: 1px solid var(--rule); border-radius: 16px; background: var(--paper); padding: 5px 6px 5px 14px; transition: border-color .15s, box-shadow .15s; }
 .ask-row:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--rule)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); background: var(--sheet); }
-#ask-input { flex: 1; min-width: 0; resize: none; border: 0; background: none; padding: 6px 0; line-height: 1.55; font-size: 15px; max-height: 160px; }
+#ask-input { flex: 1; min-width: 0; resize: none; border: 0; background: none; padding: 5px 0; line-height: 1.55; font-size: 15px; max-height: 160px; }
 #ask-input:focus { outline: none; }
 .send { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; padding: 0; background: var(--accent); color: var(--accent-ink); cursor: pointer; transition: background .15s, transform .1s; }
 .send:hover { background: color-mix(in srgb, var(--accent) 85%, var(--ink)); }
 .send:active { transform: scale(.94); }
 #ask-input:placeholder-shown ~ #btn-send, .send:disabled { background: color-mix(in srgb, var(--ink-3) 28%, var(--paper)); color: var(--sheet); cursor: default; transform: none; }
 .send.stop { background: var(--ink); color: var(--sheet); }
-#ask-status { margin-top: 6px; }
+#ask-status { margin-top: 5px; }
+/* 框内右侧指标（上下文圆环 + 实时吞吐）：与发送按钮齐平，平时不额外撑高底栏 */
+.ask-meters { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding-right: 4px; font: 11.5px/1 var(--f-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); user-select: none; }
+.meter { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; transition: color .15s; }
+.meter-sep { width: 1px; height: 10px; background: var(--rule); flex: none; }
+.ctx-ring { flex: none; display: block; }
+.ctx-track { stroke: var(--rule); }
+.ctx-fill { stroke: color-mix(in srgb, var(--ink-2) 72%, transparent); transition: stroke-dashoffset .22s ease, stroke .15s; }
+.meter-ctx[data-level="warn"] { color: var(--r-causes); }
+.meter-ctx[data-level="warn"] .ctx-fill { stroke: var(--r-causes); }
+.meter-ctx[data-level="high"] { color: var(--r-contrast); }
+.meter-ctx[data-level="high"] .ctx-fill { stroke: var(--r-contrast); }
+.tps-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); display: none; }
+.meter-tps.live { color: var(--ink-2); }
+.meter-tps.live .tps-dot { display: inline-block; animation: pulse 1.1s ease-in-out infinite; }
 
 /* ---------- 选中一段：问 Claude、标记 ---------- */
 mark.hl { background: var(--marker); color: var(--marker-ink); border-radius: 2px; cursor: pointer; }
@@ -542,6 +633,9 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   .grid { padding-left: 14px; padding-right: 14px; }
   .a { padding: 16px; }
   .q { font-size: 18px; }
+  .ask-row { flex-wrap: wrap; row-gap: 4px; }
+  #ask-input { flex: 1 1 calc(100% - 46px); }
+  .ask-meters { order: 3; flex: 1 0 100%; height: auto; padding: 2px 2px 1px 0; justify-content: flex-end; font-size: 11px; gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
@@ -567,6 +661,17 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
         <div class="ask-row">
           <label class="sr" for="ask-input">你的问题</label>
           <textarea id="ask-input" rows="1" placeholder="想到什么就问"></textarea>
+          <div class="ask-meters" id="ask-meters" aria-label="上下文与生成速度">
+            <span class="meter meter-ctx" id="meter-ctx" title="">
+              <svg class="ctx-ring" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle class="ctx-track" cx="8" cy="8" r="6" fill="none" stroke-width="1.8"/><circle class="ctx-fill" id="ctx-arc" cx="8" cy="8" r="6" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="37.7" stroke-dashoffset="37.7" transform="rotate(-90 8 8)"/></svg>
+              <span class="meter-val" id="ctx-text">—</span>
+            </span>
+            <span class="meter-sep" aria-hidden="true"></span>
+            <span class="meter meter-tps" id="meter-tps" title="">
+              <span class="tps-dot" aria-hidden="true"></span>
+              <span class="meter-val" id="tps-text">— tok/s</span>
+            </span>
+          </div>
           <button type="button" class="send stop" id="btn-stop" title="停止回答" aria-label="停止回答" hidden><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></svg></button>
           <button type="submit" class="send" id="btn-send" title="问（Enter）" aria-label="问"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
@@ -650,8 +755,9 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     draft: null, // 刚选中、还没问出去的备注 { t, anchor }
     active: null, // 侧栏里点开的那张备注卡片
     inputs: {}, // 各张备注卡片里打了一半的字
-    open: new Set(), // 课程里点开的折叠块（老师原话、自测题的答案）：重画后还开着
+    open: new Set(), // 课程里点开的折叠块（老师原话、自测题的答案、思考过程）：重画后还开着
     stepAt: {}, // 一步步的图现在在第几步：重画后还在那一步
+    showThinking: true, // 是否显示思考过程与工具调用（由 /_settings/ 控制）
   };
 
   // ---------- 图：每种一个画法 ----------
@@ -1088,31 +1194,75 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     question = String(question || '').trim();
     if (!question || !ready()) return;
     const draft = S.draft && S.draft.t === t ? S.draft : null;
-    const p = { q: question, t, anchor: draft ? draft.anchor : null, retell: draft && !pageQAs(t).length ? draft.retell || null : null, card: !!opt.card, near: !t && !opt.card ? nearLesson() : null, text: '', status: '', started: Date.now(), ctl: new AbortController() };
+    const p = {
+      q: question, t, anchor: draft ? draft.anchor : null, retell: draft && !pageQAs(t).length ? draft.retell || null : null,
+      card: !!opt.card, near: !t && !opt.card ? nearLesson() : null, text: '', status: '', started: Date.now(),
+      trace: { steps: [], started: Date.now(), ended: 0 }, traceView: 'auto', traceFrame: 0,
+      ctl: new AbortController(),
+    };
     S.pending = p;
     if (p.card) { delete S.inputs[t]; S.active = t; } else { $('ask-input').value = ''; autosize(); }
     renderStream(!p.card && !p.near);
     // 课程里在某一块旁边问的：回答接在那一块后面，滚过去看它
     if (p.near) { const el = $('pending'); if (el) el.closest('.qa').scrollIntoView({ block: 'start' }); }
+    const promptText = buildPrompt(question, t, p.card, p.near);
+    beginAskMeters(promptText);
     renderComposer();
     const tick = setInterval(renderPendingStatus, 1000);
+    let finalUsage = null;
+    const scheduleTrace = () => {
+      if (p.traceFrame) return;
+      p.traceFrame = requestAnimationFrame(() => { p.traceFrame = 0; if (S.pending === p) renderPendingTrace(); });
+    };
     try {
-      const r = await S.sample([{ role: 'user', content: buildPrompt(question, t, p.card, p.near) }], {
+      const r = await S.sample([{ role: 'user', content: promptText }], {
         signal: p.ctl.signal,
-        onText: ({ text }) => {
+        onMeta: (meta) => applyModelInfo(meta),
+        onThinking: (est, delta) => {
+          if (S.pending !== p) return;
+          if (est > 0) pushFlow(est);
+          if (typeof delta === 'string' && delta) {
+            appendTraceThink(p.trace, delta);
+            scheduleTrace();
+          }
+        },
+        onUsage: (u) => {
+          finalUsage = u;
+          if (S.pending === p) applyLiveUsage(u);
+        },
+        onText: ({ text, delta }) => {
           p.text = text;
           p.status = ''; // 查完资料开始写了
+          if (!p.trace.ended && p.trace.steps.length && text.trim()) {
+            p.trace.ended = Date.now();
+            scheduleTrace();
+          }
+          if (S.pending === p && delta) pushFlow(estTokens(delta));
           // 每来一小段就重画，一帧最多画一次
           if (!p.frame) p.frame = requestAnimationFrame(() => { p.frame = 0; if (S.pending === p) renderPending(); });
         },
-        onStatus: (st, reset) => {
+        onStatus: (st, reset, tool) => {
           p.status = st;
+          if (S.pending === p) {
+            pauseFlow();
+            appendTraceTool(p.trace, tool || { name: 'tool', label: st });
+            p.trace.ended = 0;
+            scheduleTrace();
+          }
           if (reset) { p.text = ''; renderPending(); } else renderPendingStatus();
         },
+        onToolEnd: (info) => {
+          if (S.pending !== p) return;
+          finishTraceTool(p.trace, info);
+          scheduleTrace();
+        },
       });
+      if (r.contextWindow) applyModelInfo({ model: r.model, contextWindow: r.contextWindow });
+      if (r.usage) { finalUsage = r.usage; applyLiveUsage(r.usage); }
       const objs = parseObjects(r.text);
       await settle(p, toBlocks(objs, objs.length ? '' : r.text));
     } catch (e) {
+      if (e && e.usage) { finalUsage = e.usage; applyLiveUsage(e.usage); }
       const code = (e && e.code) || 'upstream_error';
       const blocks = toBlocks(parseObjects((e && e.text) || p.text), '');
       if (blocks.length && code !== 'cancelled') await settle(p, blocks, true);
@@ -1126,12 +1276,14 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     } finally {
       clearInterval(tick);
       if (S.pending === p) S.pending = null;
+      endAskMeters(finalUsage, p.t);
       renderComposer();
     }
   }
   async function settle(p, blocks, interrupted) {
     S.pending = null;
-    const qa = { id: newId(), at: now(), q: p.q, thread: p.t || undefined, near: p.near || undefined, anchor: p.anchor || undefined, retell: p.retell || undefined, blocks, interrupted: interrupted || undefined };
+    const trace = finalizeTrace(p.trace);
+    const qa = { id: newId(), at: now(), q: p.q, thread: p.t || undefined, near: p.near || undefined, anchor: p.anchor || undefined, retell: p.retell || undefined, trace: trace || undefined, blocks, interrupted: interrupted || undefined };
     for (const k of Object.keys(S.stepAt)) if (k.startsWith('pending:')) { S.stepAt[qa.id + ':' + k.slice(8)] = S.stepAt[k]; delete S.stepAt[k]; }
     S.qas.push(qa);
     if (S.draft && S.draft.t === p.t) S.draft = null;
@@ -1161,6 +1313,149 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   // class 后面跟什么都认（layer、says……）：以前只认 layer，话画在图里的一步步的图一重画（比如点「问 Claude」）就跳回第一页
   const keySteps = (h, key) => h.replace(/<div class="st(?: [^"]*)?">/, (m) => m.slice(0, -1) + ' data-key="' + esc(key) + '">');
   const keyedBlockHTML = (b, key) => (b && b.t === 'view' && b.kind === 'steps' ? keySteps(blockHTML(b, key), key) : blockHTML(b, key));
+  // ---------- 思考过程与工具调用 ----------
+  const ICON_CHEV = '<svg class="tr-chev" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const MAX_TRACE_CHARS = 30000;
+  function appendTraceThink(trace, delta) {
+    if (!trace || !delta) return;
+    const last = trace.steps[trace.steps.length - 1];
+    if (last && last.t === 'think') {
+      if (last.text.length < MAX_TRACE_CHARS) last.text = (last.text + delta).slice(0, MAX_TRACE_CHARS);
+    } else {
+      trace.steps.push({ t: 'think', text: delta.slice(0, MAX_TRACE_CHARS) });
+    }
+  }
+  function appendTraceTool(trace, tool) {
+    if (!trace || !tool) return;
+    // 上一条未完成的工具自动标完成
+    for (let i = trace.steps.length - 1; i >= 0; i--) {
+      if (trace.steps[i].t === 'tool' && !trace.steps[i].done) { trace.steps[i].done = true; break; }
+    }
+    trace.steps.push({
+      t: 'tool',
+      name: String(tool.name || 'tool').slice(0, 40),
+      label: String(tool.label || '在查资料').slice(0, 120),
+      detail: tool.detail ? String(tool.detail).slice(0, 160) : undefined,
+      done: false,
+      isError: false,
+    });
+  }
+  function finishTraceTool(trace, info) {
+    if (!trace) return;
+    for (let i = trace.steps.length - 1; i >= 0; i--) {
+      const s = trace.steps[i];
+      if (s.t === 'tool' && !s.done) {
+        s.done = true;
+        if (info && info.isError) s.isError = true;
+        break;
+      }
+    }
+  }
+  function finalizeTrace(trace) {
+    if (!trace || !Array.isArray(trace.steps)) return null;
+    const steps = [];
+    for (const s of trace.steps) {
+      if (s.t === 'think') {
+        const txt = String(s.text || '').trim();
+        if (!txt) continue;
+        const prev = steps[steps.length - 1];
+        if (prev && prev.t === 'think') prev.text = (prev.text + '\n' + txt).slice(0, MAX_TRACE_CHARS);
+        else steps.push({ t: 'think', text: txt.slice(0, MAX_TRACE_CHARS) });
+      } else if (s.t === 'tool') {
+        steps.push({ t: 'tool', name: s.name, label: s.label, ...(s.detail ? { detail: s.detail } : {}), ...(s.isError ? { isError: true } : {}) });
+      }
+    }
+    if (!steps.length) return null;
+    const durationMs = Math.max(0, (trace.ended || Date.now()) - (trace.started || Date.now()));
+    return { durationMs, steps };
+  }
+  function traceStepsHTML(steps, live) {
+    return arr(steps).map((s) => {
+      if (s.t === 'think') return '<div class="tr-think">' + esc(s.text) + '</div>';
+      if (s.t === 'tool') {
+        const running = live && !s.done;
+        const cls = running ? ' run' : s.isError ? ' err' : '';
+        const st = running ? '' : s.isError ? '<span class="tr-tool-st">×</span>' : '<span class="tr-tool-st">✓</span>';
+        const tip = s.detail ? ' title="' + esc(s.detail) + '"' : '';
+        return '<div class="tr-tool' + cls + '"' + tip + '><span class="tr-tool-ico" aria-hidden="true"></span><span class="tr-tool-lbl">' + esc(s.label) + '</span>' +
+          (s.name && s.name !== 'tool' ? '<span class="tr-tool-tag">' + esc(s.name) + '</span>' : '') + st + '</div>';
+      }
+      return '';
+    }).join('');
+  }
+  function traceSummaryLabel(steps, durationMs, live, hasBody) {
+    const tools = arr(steps).filter((s) => s.t === 'tool').length;
+    const hasThink = arr(steps).some((s) => s.t === 'think' && str(s.text));
+    const sec = Math.max(1, Math.round((durationMs || 0) / 1000));
+    const parts = [];
+    if (live && !hasBody) parts.push(hasThink ? '思考中' : '查资料中');
+    else parts.push(hasThink ? '思考过程' : '工具调用');
+    if (durationMs > 0 || live) parts.push(sec + ' 秒');
+    if (tools) parts.push(tools + ' 次工具');
+    return parts.join(' · ');
+  }
+  function lastToolStep(steps) {
+    for (let i = arr(steps).length - 1; i >= 0; i--) if (steps[i].t === 'tool') return steps[i];
+    return null;
+  }
+  function qaTraceHTML(qa) {
+    if (!S.showThinking || !qa || !qa.trace || !Array.isArray(qa.trace.steps) || !qa.trace.steps.length) return '';
+    const key = 'trace:' + qa.id;
+    const open = S.open.has(key) ? ' open' : '';
+    const lbl = traceSummaryLabel(qa.trace.steps, qa.trace.durationMs, false, true);
+    const lt = lastToolStep(qa.trace.steps);
+    const right = lt ? '<span class="tr-sum-r">' + esc(lt.label) + '</span>' : '';
+    return '<details class="trace" data-fold="' + esc(key) + '"' + open + '><summary><span class="tr-sum-l">' + ICON_CHEV + '<span>' + esc(lbl) + '</span></span>' + right + '</summary>' +
+      '<div class="trace-body">' + traceStepsHTML(qa.trace.steps, false) + '</div></details>';
+  }
+  function pendingHasBody(p) {
+    if (!p || !p.text) return false;
+    const { objs, tail } = scan(p.text);
+    if (toBlocks(objs, '').length) return true;
+    const o = tail >= 0 ? repair(p.text.slice(tail)) : null;
+    return !!(o && ((o.t === 'text' && str(o.md)) || (o.t === 'view' && RENDER[o.kind])));
+  }
+  function pendingTraceMode(p) {
+    if (!S.showThinking || !p || !p.trace || !p.trace.steps.length) return 'none';
+    if (p.traceView === 'open') return 'full';
+    if (p.traceView === 'closed') return 'closed';
+    return pendingHasBody(p) ? 'closed' : 'peek';
+  }
+  function pendingTraceHTML(p) {
+    const mode = pendingTraceMode(p);
+    if (mode === 'none') return '';
+    const hasBody = pendingHasBody(p);
+    const dur = (p.trace.ended || Date.now()) - p.trace.started;
+    const lbl = traceSummaryLabel(p.trace.steps, dur, true, hasBody);
+    const lt = lastToolStep(p.trace.steps);
+    const right = lt
+      ? '<span class="tr-sum-r"><span class="tr-pill"><span class="tr-tool-ico' + (!lt.done ? '' : '') + '" style="' + (!lt.done ? 'background:var(--accent)' : '') + '"></span>' + esc(lt.label) + '</span></span>'
+      : '';
+    const lead = !hasBody ? '<span class="tr-dot" aria-hidden="true"></span>' : ICON_CHEV;
+    return '<div class="tr-live ' + mode + (hasBody ? ' attached' : '') + '"><button type="button" class="tr-live-head" data-ptrace-toggle aria-expanded="' + (mode === 'full' ? 'true' : 'false') + '">' +
+      '<span class="tr-sum-l">' + lead + '<span id="pending-trace-lbl">' + esc(lbl) + '</span></span>' + right + '</button>' +
+      '<div class="tr-live-body" id="pending-trace-body">' + traceStepsHTML(p.trace.steps, true) + '</div></div>';
+  }
+  function renderPendingTrace() {
+    const p = S.pending;
+    const wrap = $('pending-trace');
+    const card = $('pending');
+    if (!p || !wrap) return;
+    const mode = pendingTraceMode(p);
+    const prevBody = $('pending-trace-body');
+    const wasAtBottom = !prevBody || (prevBody.scrollHeight - prevBody.scrollTop - prevBody.clientHeight < 28);
+    const prevScroll = prevBody ? prevBody.scrollTop : 0;
+    wrap.innerHTML = pendingTraceHTML(p);
+    const body = $('pending-trace-body');
+    if (body) {
+      if (mode === 'peek' || wasAtBottom) body.scrollTop = body.scrollHeight;
+      else body.scrollTop = prevScroll;
+    }
+    if (card && !card.closest('.card')) {
+      card.hidden = mode !== 'none' && !pendingHasBody(p);
+    }
+  }
+
   function qaHTML(qa) {
     // 旧数据里「换个角度」加上的图，接在原回答后面
     const blocks = arr(qa.blocks).concat(...arr(qa.extra).map((ex) => arr(ex.blocks)));
@@ -1178,13 +1473,19 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     // 课程里：预先放好的笔记带 lesson；学习者在笔记某一块旁边问的（near），接在那一块后面，往里缩一点
     const cls = isLesson(qa) ? ' lesson' : !qa.thread && qa.near && COURSE() ? ' asked' : '';
     return '<article class="qa' + cls + '" id="qa-' + esc(qa.id) + '" data-qa="' + esc(qa.id) + '"><div class="q">' + esc(qa.q) + '</div>' +
+      qaTraceHTML(qa) +
       '<div class="a">' + inner + (qa.interrupted ? '<p class="hint">回答中断了，上面是收到的部分。</p>' : '') + rt + '</div></article>';
   }
   // 一页的问答。课程的开头那一页：这一集的标题，然后笔记一块一块排下来，分三段；
   // 学习者在某一块旁边问的（near），接在那一块后面；正在回答的也放在那里
   function streamHTML(t, qs) {
     const p = S.pending && S.pending.t === t ? S.pending : null;
-    const pend = () => '<article class="qa' + (p.near ? ' asked' : '') + '"><div class="q">' + esc(p.q) + '</div><div class="a" id="pending">' + pendingInner() + '</div></article>';
+    const pend = () => {
+      const hideCard = pendingTraceMode(p) !== 'none' && !pendingHasBody(p);
+      return '<article class="qa' + (p.near ? ' asked' : '') + '"><div class="q">' + esc(p.q) + '</div>' +
+        '<div id="pending-trace">' + pendingTraceHTML(p) + '</div>' +
+        '<div class="a" id="pending"' + (hideCard ? ' hidden' : '') + '>' + pendingInner() + '</div></article>';
+    };
     const lessons = !t && COURSE() ? qs.filter(isLesson) : [];
     if (!lessons.length) return qs.map(qaHTML).join('') + (p ? pend() : '');
     const ids = new Set(lessons.map((q) => q.id));
@@ -1343,6 +1644,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     box.scrollTop = scroll || atBottom ? box.scrollHeight : top;
     renderCrumbs();
     markPart();
+    renderMeters();
   }
   function renderPending() {
     const el = $('pending');
@@ -1350,6 +1652,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     if (!el) { renderComposer(); return; } // 正在回答的那一页没打开着
     const box = $('stream-scroll');
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    renderPendingTrace();
     el.innerHTML = pendingInner();
     fixDrawings(el);
     applySteps(el);
@@ -1359,6 +1662,11 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   function renderPendingStatus() {
     const el = $('pending-status');
     if (el) el.textContent = statusText();
+    const lbl = $('pending-trace-lbl');
+    if (lbl && S.pending && S.pending.trace) {
+      const dur = (S.pending.trace.ended || Date.now()) - S.pending.trace.started;
+      lbl.textContent = traceSummaryLabel(S.pending.trace.steps, dur, true, pendingHasBody(S.pending));
+    }
     renderComposer();
   }
 
@@ -1713,6 +2021,234 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     sc.addEventListener('pointercancel', stop);
   }
 
+  // ---------- 底栏指示器：上下文占用 + 实时 token 流速 ----------
+  const SYS_OVERHEAD_TOK = 140;
+  const CTX_CIRC = 2 * Math.PI * 6;
+  const TPS_WIN_MS = 1500;
+  const M = {
+    model: '',
+    backend: '',
+    contextWindow: 200000,
+    contextWindowKnown: false,
+    lastCtx: null,     // { tokens, exact, usage, page, qasLen }
+    liveCtx: null,     // { estPrompt, usage, streamOutEst }
+    tpsLive: false,
+    tps: null,         // 当前显示的实时流速；答完后保留最后一次有效实时流速
+    lastValidTps: null,
+    samples: [],       // [{ t, tok }]
+    burstStart: 0,
+    outEst: 0,
+    outExact: 0,
+    askStartedAt: 0,
+    firstTokenAt: 0,
+    tickTimer: 0,
+    inputTimer: 0,
+    meterFrame: 0,
+    burstPrimed: false,
+  };
+  function estTokens(s) {
+    if (typeof s !== 'string' || !s) return 0;
+    let cjk = 0;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if ((c >= 0x3400 && c <= 0x9fff) || (c >= 0xf900 && c <= 0xfaff)) cjk++;
+    }
+    return cjk * 1.15 + (s.length - cjk) * 0.28;
+  }
+  function fmtTok(n) {
+    const v = Math.max(0, Number(n) || 0);
+    if (v >= 1_000_000) {
+      const m = v / 1_000_000;
+      return (Math.abs(m - Math.round(m)) < 0.05 ? Math.round(m) : m.toFixed(1)) + 'M';
+    }
+    if (v >= 10_000) return Math.round(v / 1000) + 'k';
+    if (v >= 1_000) return (v / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+    return String(Math.round(v));
+  }
+  function fmtTps(v) {
+    if (v == null || !Number.isFinite(v)) return '— tok/s';
+    if (v >= 10) return Math.round(v) + ' tok/s';
+    return v.toFixed(1) + ' tok/s';
+  }
+  function applyModelInfo(info) {
+    if (!info || typeof info !== 'object') return;
+    if (typeof info.model === 'string' && info.model) M.model = info.model;
+    if (typeof info.backend === 'string' && info.backend) M.backend = info.backend;
+    if (typeof info.contextWindow === 'number' && Number.isFinite(info.contextWindow) && info.contextWindow > 0) {
+      M.contextWindow = info.contextWindow;
+      if (info.contextWindowKnown !== false) M.contextWindowKnown = true;
+    }
+    if (typeof info.showThinking === 'boolean' && info.showThinking !== S.showThinking) {
+      S.showThinking = info.showThinking;
+      if (S.pending) renderPending();
+      else if (S.qas.length) renderStream();
+    }
+    renderMeters();
+  }
+  function scheduleRenderMeters() {
+    if (M.meterFrame) return;
+    M.meterFrame = requestAnimationFrame(() => { M.meterFrame = 0; renderMeters(); });
+  }
+  function beginAskMeters(promptText) {
+    clearInterval(M.tickTimer);
+    M.liveCtx = { estPrompt: Math.round(estTokens(promptText) + SYS_OVERHEAD_TOK), usage: null, streamOutEst: 0 };
+    M.samples = [];
+    M.burstStart = 0;
+    M.burstPrimed = false;
+    M.tpsLive = false;
+    M.lastValidTps = null;
+    M.outEst = 0;
+    M.outExact = 0;
+    M.askStartedAt = performance.now();
+    M.firstTokenAt = 0;
+    M.tickTimer = setInterval(tickFlow, 200);
+    renderMeters();
+  }
+  function pushFlow(tok) {
+    if (!tok || tok <= 0) return;
+    const t = performance.now();
+    if (!M.firstTokenAt) M.firstTokenAt = t;
+    if (!M.burstStart) { M.burstStart = t; M.burstPrimed = false; }
+    M.tpsLive = true;
+    M.outEst += tok;
+    M.samples.push({ t, tok });
+    if (M.liveCtx) M.liveCtx.streamOutEst += tok;
+    sampleFlow(t);
+    scheduleRenderMeters();
+  }
+  function pauseFlow() {
+    M.samples = [];
+    M.burstStart = 0;
+    M.burstPrimed = false;
+    M.tpsLive = false;
+    if (M.lastValidTps != null) M.tps = M.lastValidTps;
+    renderMeters();
+  }
+  function sampleFlow(nowMs) {
+    const t = nowMs != null ? nowMs : performance.now();
+    const cutoff = t - TPS_WIN_MS;
+    while (M.samples.length && M.samples[0].t < cutoff) M.samples.shift();
+    if (!M.burstStart) return;
+    if (!M.samples.length) {
+      if (t - M.burstStart >= TPS_WIN_MS) M.tps = 0;
+      return;
+    }
+    let sum = 0;
+    for (let i = 0; i < M.samples.length; i++) sum += M.samples[i].tok;
+    const span = Math.min(TPS_WIN_MS, Math.max(250, t - M.burstStart));
+    const raw = (sum * 1000) / span;
+    M.tps = !M.burstPrimed || M.tps == null ? raw : M.tps * 0.45 + raw * 0.55;
+    M.burstPrimed = true;
+    M.lastValidTps = M.tps;
+  }
+  function tickFlow() {
+    if (!S.pending) { clearInterval(M.tickTimer); M.tickTimer = 0; return; }
+    if (M.burstStart) {
+      sampleFlow();
+      renderMeters();
+    }
+  }
+  function applyLiveUsage(u) {
+    if (!u || typeof u !== 'object') return;
+    if (typeof u.contextWindow === 'number' && u.contextWindow > 0) {
+      M.contextWindow = u.contextWindow;
+      M.contextWindowKnown = true;
+    }
+    if (typeof u.output === 'number' && u.output > 0) M.outExact = Math.max(M.outExact, u.output);
+    if (M.liveCtx) {
+      M.liveCtx.usage = u;
+      M.liveCtx.streamOutEst = 0;
+    }
+    renderMeters();
+  }
+  function endAskMeters(finalUsage, askPage) {
+    clearInterval(M.tickTimer);
+    M.tickTimer = 0;
+    M.tpsLive = false;
+    if (M.lastValidTps != null) {
+      M.tps = M.lastValidTps;
+    } else if (M.outEst > 0 || M.outExact > 0) {
+      const elapsedSec = Math.max(0.25, (performance.now() - (M.firstTokenAt || M.askStartedAt || performance.now())) / 1000);
+      M.tps = (M.outExact || M.outEst) / elapsedSec;
+      M.lastValidTps = M.tps;
+    }
+    const lc = M.liveCtx;
+    M.liveCtx = null;
+    const u = finalUsage || (lc && lc.usage) || null;
+    if (u && u.contextTokens > 0) {
+      M.lastCtx = { tokens: Math.round(u.contextTokens), exact: true, usage: u, page: askPage, qasLen: S.qas.length };
+    } else if (lc) {
+      M.lastCtx = { tokens: Math.round(lc.estPrompt + lc.streamOutEst), exact: false, usage: null, page: askPage, qasLen: S.qas.length };
+    }
+    renderMeters();
+  }
+  function currentContextReading() {
+    const win = M.contextWindow || 200000;
+    if (M.liveCtx) {
+      const u = M.liveCtx.usage;
+      const tokens = u && u.contextTokens > 0
+        ? Math.round(u.contextTokens + M.liveCtx.streamOutEst)
+        : Math.round(M.liveCtx.estPrompt + M.liveCtx.streamOutEst);
+      return { tokens, win, exact: !!(u && u.contextTokens > 0 && M.liveCtx.streamOutEst === 0), usage: u, mode: 'live' };
+    }
+    const draftText = ($('ask-input') && $('ask-input').value) || '';
+    if (!draftText.trim() && M.lastCtx && M.lastCtx.page === S.page && M.lastCtx.qasLen === S.qas.length) {
+      return { tokens: M.lastCtx.tokens, win, exact: M.lastCtx.exact, usage: M.lastCtx.usage, mode: 'last' };
+    }
+    const p = buildPrompt(draftText, S.page, false, !S.page ? nearLesson() : null);
+    return { tokens: Math.round(estTokens(p) + SYS_OVERHEAD_TOK), win, exact: false, usage: null, mode: 'est' };
+  }
+  function renderMeters() {
+    const ctxEl = $('meter-ctx');
+    const arcEl = $('ctx-arc');
+    const ctxTxt = $('ctx-text');
+    const tpsEl = $('meter-tps');
+    const tpsTxt = $('tps-text');
+    if (!ctxEl || !arcEl || !ctxTxt || !tpsEl || !tpsTxt) return;
+
+    const c = currentContextReading();
+    const ratio = c.win > 0 ? Math.max(0, c.tokens / c.win) : 0;
+    const clamped = Math.min(1, ratio);
+    const pctNum = ratio * 100;
+    const pctLabel = pctNum > 0 && pctNum < 1 ? '<1%' : Math.min(100, Math.round(pctNum)) + '%';
+    arcEl.setAttribute('stroke-dasharray', CTX_CIRC.toFixed(2));
+    arcEl.setAttribute('stroke-dashoffset', (CTX_CIRC * (1 - clamped)).toFixed(2));
+    ctxTxt.textContent = fmtTok(c.tokens) + '/' + fmtTok(c.win) + ' · ' + pctLabel;
+    ctxEl.dataset.level = pctNum >= 90 ? 'high' : pctNum >= 70 ? 'warn' : 'ok';
+
+    const ctxTip = [];
+    ctxTip.push((c.exact ? '实际上下文' : c.mode === 'live' ? '当前上下文（估算）' : '本次提问预计上下文') + '：' + c.tokens.toLocaleString() + ' / ' + c.win.toLocaleString() + ' tokens（' + pctLabel + '）');
+    if (c.usage) {
+      const parts = [];
+      if (c.usage.input) parts.push('输入 ' + c.usage.input.toLocaleString());
+      if (c.usage.cacheRead) parts.push('缓存命中 ' + c.usage.cacheRead.toLocaleString());
+      if (c.usage.cacheWrite) parts.push('缓存写入 ' + c.usage.cacheWrite.toLocaleString());
+      if (c.usage.output) parts.push('输出 ' + c.usage.output.toLocaleString());
+      if (parts.length) ctxTip.push(parts.join(' · '));
+    }
+    if (M.model) ctxTip.push('模型：' + M.model + (M.contextWindowKnown ? '' : '（默认窗口）'));
+    ctxEl.title = ctxTip.join('\n');
+
+    tpsTxt.textContent = fmtTps(M.tps);
+    tpsEl.classList.toggle('live', M.tpsLive);
+    const tpsTip = [];
+    if (M.tps == null) {
+      tpsTip.push('实时输出流速（回答开始后显示）');
+    } else {
+      tpsTip.push((M.tpsLive ? '当前实时流速' : '上次回答最后实时流速') + '：' + fmtTps(M.tps));
+      const outN = M.outExact || Math.round(M.outEst);
+      if (outN > 0) tpsTip.push('本次输出：' + (M.outExact ? '' : '约 ') + outN.toLocaleString() + ' tokens');
+      if (M.firstTokenAt && M.askStartedAt && M.firstTokenAt >= M.askStartedAt) {
+        tpsTip.push('首字响应：' + ((M.firstTokenAt - M.askStartedAt) / 1000).toFixed(1) + ' 秒');
+      }
+    }
+    tpsEl.title = tpsTip.join('\n');
+  }
+  function scheduleInputMeter() {
+    clearTimeout(M.inputTimer);
+    M.inputTimer = setTimeout(() => { M.inputTimer = 0; renderMeters(); }, 120);
+  }
+
   function renderComposer() {
     const busy = !!S.pending;
     const off = !S.sample;
@@ -1726,6 +2262,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       : busy ? '回答中 · ' + statusText()
       : '';
     $('ask-status').hidden = !$('ask-status').textContent;
+    renderMeters();
   }
   function fit(el, max) {
     el.style.height = 'auto';
@@ -2094,6 +2631,13 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     const del = x.closest('[data-del]');
     if (del) { if (del.dataset.del === delArm) deleteNote(del.dataset.del); else armDelete(del.dataset.del); return; }
     disarmDelete();
+    const ptog = x.closest('[data-ptrace-toggle]');
+    if (ptog && S.pending) {
+      const cur = pendingTraceMode(S.pending);
+      S.pending.traceView = cur === 'full' ? 'closed' : 'open';
+      renderPendingTrace();
+      return;
+    }
     // 课程：点时间，视频跳过去；一步步的图翻页；截图看大图；顶栏跳到预习、学、复习
     const ts = x.closest('.ts');
     if (ts && window.getSelection().isCollapsed) { e.preventDefault(); openVideo(+ts.dataset.ts); return; }
@@ -2164,7 +2708,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   $('ask-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); ask($('ask-input').value); }
   });
-  $('ask-input').addEventListener('input', autosize);
+  $('ask-input').addEventListener('input', () => { autosize(); scheduleInputMeter(); });
   $('btn-stop').addEventListener('click', () => { if (S.pending) S.pending.ctl.abort(); });
   $('btn-map').addEventListener('click', openMap);
   // 返回：开着地图就先关上地图；不然退回上一步
@@ -2193,6 +2737,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     S.db = svc ? svc.db : null;
     S.files = svc ? svc.files : null;
     if (svc) {
+      svc.modelInfo().then(applyModelInfo, () => {});
       let first = true;
       svc.db.collection('qa').orderBy('at').onSnapshot((s) => {
         if (S.pending) return;
@@ -2225,6 +2770,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     let revs = first.docs;
     let page = first.page;
     let topicRev = first.topic;
+    let settingsRev = first.settings;
     const subs = new Set();
     const sigOf = (s) => Object.keys(revs).filter((k) => k.startsWith(s.key + '/')).sort().map((k) => k + ':' + revs[k]).join(',');
     async function fire(s) {
@@ -2244,6 +2790,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
         revs = r.docs || {};
         if (r.page !== page) { page = r.page; pageChanged(); }
         if (r.topic !== topicRev) { topicRev = r.topic; topicChanged(); }
+        if (r.settings !== settingsRev) { settingsRev = r.settings; modelInfo().then(applyModelInfo, () => {}); }
         for (const s of subs) if (sigOf(s) !== s.sig) fire(s);
       } catch { /* 服务暂时连不上，下一轮再试 */ } finally { polling = false; }
     }
@@ -2257,7 +2804,8 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       collection: (col) => ({ orderBy: (order) => ({ onSnapshot: (cb) => { const s = { key: col, order, cb, sig: null, seq: 0 }; subs.add(s); fire(s); } }) }),
     };
     const files = { read: (name) => call('api/file?name=' + q(name)) };
-    // 问 Claude：服务转给本机的 claude -p，一行一行流回来
+    const modelInfo = () => call('/api/model');
+    // 问 AI：服务转给本机的 omp / claude，一行一行流回来
     async function sample(turns, opts) {
       opts = opts || {};
       const aborted = () => !!(opts.signal && opts.signal.aborted);
@@ -2282,21 +2830,31 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
             buf = buf.slice(i + 1);
             let m;
             try { m = JSON.parse(line); } catch { continue; }
-            if (typeof m.delta === 'string') {
+            if (m.done || m.error) {
+              end = m;
+            } else if (typeof m.delta === 'string') {
               text += m.delta;
               if (opts.onText) opts.onText({ text, delta: m.delta });
+            } else if (typeof m.thinking === 'number' || typeof m.thinkingDelta === 'string') {
+              if (opts.onThinking) opts.onThinking(typeof m.thinking === 'number' ? m.thinking : 0, m.thinkingDelta || '');
+            } else if (m.meta && typeof m.meta === 'object') {
+              if (opts.onMeta) opts.onMeta(m.meta);
+            } else if (m.usage && typeof m.usage === 'object') {
+              if (opts.onUsage) opts.onUsage(m.usage);
             } else if (typeof m.status === 'string') {
               if (m.reset) text = '';
-              if (opts.onStatus) opts.onStatus(m.status, !!m.reset);
-            } else end = m;
+              if (opts.onStatus) opts.onStatus(m.status, !!m.reset, m.tool || null);
+            } else if (m.toolEnd && typeof m.toolEnd === 'object') {
+              if (opts.onToolEnd) opts.onToolEnd(m.toolEnd);
+            }
           }
         }
       } catch { throw fail(aborted() ? 'cancelled' : 'upstream_error', { text }); }
       if (!end) throw fail('upstream_error', { text });
-      if (end.error) throw fail(end.error, { text: end.text || text, message: end.message });
-      return { text: end.text || text };
+      if (end.error) throw fail(end.error, { text: end.text || text, message: end.message, usage: end.usage });
+      return { text: end.text || text, model: end.model, contextWindow: end.contextWindow, usage: end.usage };
     }
-    return { db, sample, files };
+    return { db, sample, files, modelInfo };
   }
   // Claude Code 重新生成了学习页：手上没事就直接刷新，有没发出去的字就先提醒
   // 首页上写的那句话带在地址里（?ask=）：项目还是空的，就直接问它
@@ -2315,6 +2873,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       TOPIC = j.topic;
       document.title = TOPIC.title || document.title;
       if (S.pending) renderCrumbs(); else renderStream();
+      renderMeters();
     } catch { /* 下一轮再说 */ }
   }
   function pageChanged() {

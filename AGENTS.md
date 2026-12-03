@@ -33,7 +33,7 @@
 | 文件 | 用途 |
 |---|---|
 | `omp-extension.mjs` | OMP 原生插件入口（由 `package.json` 的 `omp.extensions` 声明）：注册 `/vibe-learning [想学的内容 | --here | settings | stop | status]` 斜杠命令和 `vibe_learning_open` / `vibe_learning_new` AI 工具 |
-| `omp-guard.mjs` | OMP 子进程沙箱守卫扩展（由 `serve.mjs` 通过 `--no-tools --tools <白名单> --trusted-extension` 加载）：在 `tool_call` 阶段拦截越界写/读/URL 与禁用的命令工具 |
+| `omp-guard.mjs` | OMP 子进程沙箱守卫扩展（由 `serve.mjs` 通过 `--no-tools --tools <白名单> --trusted-extension` 加载）：在 `tool_call` 阶段拦截越界写/读/URL 与禁用的命令工具。omp 19.2 起 `--no-tools` 不许带扩展，`serve.mjs` 碰到就自动去掉守卫、只留 `--tools` 白名单（路径限制退回提示词约束） |
 | `settings.html` | 网页设置页（`/_settings/`）：配置后端（`auto`/`omp`/`claude`）、OMP 回答/开题角色与模型（只读拉取 `omp config get modelRoles --json` 与 `omp models --json`）、思考力度、工具模式、学习者画像与仅本机可改的 `readAnywhere` |
 | `SKILL.md` | OMP 与 Claude Code 共用的使用说明与 skill：打开、我想学 X、设置、更新、能读整台电脑、出问题、卸载 |
 | `install.sh` | 安装和更新（Mac / Linux）：下载到 `~/.claude/skills/vibe-learning/`、找或下载对应系统便携 Node、运行 `setup.mjs` |

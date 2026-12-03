@@ -257,7 +257,8 @@ test('Windows: 安装、中文空格路径、快捷方式保护、后台启停�
       body: JSON.stringify({ tools: false, turns: [{ role: 'user', content: 'Windows smoke' }] }),
     });
     const chunks = (await askRes.text()).trim().split('\n').map((s) => JSON.parse(s));
-    assert.equal(chunks[0].delta, '中文流式回答 & % " test');
+    assert.ok(chunks.some((c) => c.meta && typeof c.meta.contextWindow === 'number'));
+    assert.equal(chunks.find((c) => typeof c.delta === 'string')?.delta, '中文流式回答 & % " test');
     assert.equal(chunks.at(-1).done, true);
 
     const payload = { q: '中文', at: new Date().toISOString(), blocks: [{ t: 'text', md: '持久化' }] };

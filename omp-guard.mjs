@@ -1,4 +1,5 @@
-// Vibe Learning OMP 子进程守卫扩展：仅通过 --no-tools --tools <白名单> --trusted-extension 加载。
+// Vibe Learning OMP 子进程守卫扩展：由 serve.mjs 以 --no-tools --tools <白名单> --trusted-extension 加载。
+// omp 19.2 起 --no-tools 不许带扩展，serve.mjs 碰到会自动不加载守卫（只剩 --tools 白名单），见 serve.mjs ompGuardBlocked。
 // 职责：
 //   1. 禁止执行命令与子代理（bash / shell / eval / task / exec / python 等）
 //   2. 写文件（write / edit）严格限制在 <项目>/files/** 内（解析符号链接与 .. 逃逸）

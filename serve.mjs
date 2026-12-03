@@ -271,6 +271,7 @@ async function handle(req, res) {
     if (req.method === 'GET' && parts[1] === 'home') return json(res, 200, homeData());
     if (req.method === 'GET' && parts[1] === 'settings') return getSettingsApi(req, res);
     if (req.method === 'PUT' && parts[1] === 'settings') return putSettingsApi(req, res);
+    if (req.method === 'GET' && parts[1] === 'model') return json(res, 200, await resolveAskModelInfo());
     if (req.method === 'GET' && parts[1] === 'omp' && parts[2] === 'catalog') {
       return json(res, 200, await getOmpCatalog({ refresh: url.searchParams.get('refresh') === '1' }));
     }
@@ -384,6 +385,7 @@ function normalizedSettings() {
   return {
     backend,
     toolMode,
+    showThinking: raw.showThinking !== false,
     readAnywhere: raw.readAnywhere === true,
     omp: { askModel, prepareModel, thinking },
     claude: { model: claudeModel, effort: claudeEffort },
@@ -447,6 +449,9 @@ async function putSettingsApi(req, res) {
     const tm = String(body.toolMode).trim().toLowerCase();
     if (!VALID_TOOL_MODES.has(tm)) return json(res, 400, { error: 'toolMode' });
     next.toolMode = tm;
+  }
+  if (body.showThinking !== undefined) {
+    next.showThinking = Boolean(body.showThinking);
   }
   if (body.readAnywhere !== undefined && isLoopback) {
     if (body.readAnywhere) next.readAnywhere = true;
@@ -803,7 +808,7 @@ function sendVideo(req, res, dir) {
 function rev(dir) {
   const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
   const files = listFiles(dir);
-  const out = { page: codeRev(), topic: mtime(path.join(dir, 'topic.json')), files: files.length + ':' + (files[0]?.mtime ?? 0), docs: {} };
+  const out = { page: codeRev(), topic: mtime(path.join(dir, 'topic.json')), settings: mtime(path.join(ROOT, 'settings.json')), files: files.length + ':' + (files[0]?.mtime ?? 0), docs: {} };
   for (const col of COLS) {
     let names = [];
     try { names = fs.readdirSync(path.join(dir, 'data', col)); } catch { continue; }
@@ -829,15 +834,24 @@ async function ask(req, res, dir) {
     cwd: dir,
     slot: 'ask',
     tools: effectiveTools,
+    onMeta: (m) => send({ meta: m }),
     onDelta: (d) => send({ delta: d }),
+    onThinking: (d) => {
+      if (typeof d !== 'string' || !d) return;
+      send({ thinking: estimateTokens(d), thinkingDelta: d });
+    },
+    onUsage: (u) => send({ usage: u }),
     // 它去查资料了：告诉页面在查什么；之前说的话作废，回答以查完之后的为准
-    onStatus: (s) => send({ status: s, reset: true }),
+    onStatus: (s, tool) => send({ status: s, reset: true, ...(tool ? { tool } : {}) }),
+    onToolEnd: (info) => send({ toolEnd: info }),
   });
   // 学习者点了「停止」或关了页面
   res.on('close', () => run.kill());
   const r = await run.done;
   if (res.destroyed || res.writableEnded) return;
-  res.end(JSON.stringify(r.error ? { error: r.error, message: r.message, text: r.text } : { done: true, text: r.text, model: r.model }) + '\n');
+  res.end(JSON.stringify(r.error
+    ? { error: r.error, message: r.message, text: r.text, ...(r.usage ? { usage: r.usage } : {}) }
+    : { done: true, text: r.text, model: r.model, ...(r.contextWindow ? { contextWindow: r.contextWindow } : {}), ...(r.usage ? { usage: r.usage } : {}) }) + '\n');
 }
 
 // ---------- 本机的 AI ----------
@@ -855,13 +869,17 @@ const CLAUDE_TOOLS = {
   research: ['Read,Grep,Glob,WebSearch,WebFetch', 'WebSearch,WebFetch'],
   local: ['Read,Grep,Glob', ''],
 };
-// OMP 内置工具白名单（与 omp-guard.mjs 配合，--no-tools 关闭用户 MCP/LSP/记忆/其他扩展）
+// OMP 内置工具白名单（--no-tools：白名单之外一概没有，用户 MCP/LSP/记忆/扩展都不加载）；路径限制靠 omp-guard.mjs，能带就带
 const OMP_TOOLS = {
   learn: { list: ['read', 'grep', 'glob', 'web_search', 'write', 'edit'], allowWrite: true, allowWeb: true },
   research: { list: ['read', 'grep', 'glob', 'web_search'], allowWrite: false, allowWeb: true },
   local: { list: ['read', 'grep', 'glob'], allowWrite: false, allowWeb: false },
 };
 const OMP_GUARD_PATH = path.join(HERE, 'omp-guard.mjs');
+// omp 19.2 起 --no-tools 不许再带 --trusted-extension（报 --no-tools cannot be combined），
+// 碰到这种 omp 就去掉守卫重启一次，并记住不再白试：此时只剩 --tools 白名单这一道硬边界
+let ompGuardBlocked = false;
+const OMP_GUARD_REJECTED = '--no-tools cannot be combined';
 const READ_ANYWHERE = 'Read,Grep,Glob';
 const NARROW = '\n\n这台电脑上，你只读得到这个学习项目的文件夹，和材料里列出的资料路径，别处的文件读不到。学习者想让你读他电脑上别的文件，可以在本机浏览器的设置页（/_settings/）开启「允许读取整台电脑的文件」。';
 // 数据目录下的 settings.json：{ "readAnywhere": true } 等
@@ -936,6 +954,140 @@ function startAgent(opts) {
   return backend === 'omp' ? startOmpAgent(opts) : startClaudeAgent(opts);
 }
 
+export function estimateTokens(s) {
+  if (typeof s !== 'string' || !s) return 0;
+  let cjk = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if ((c >= 0x3400 && c <= 0x9fff) || (c >= 0xf900 && c <= 0xfaff)) cjk++;
+  }
+  const other = s.length - cjk;
+  return cjk * 1.15 + other * 0.28;
+}
+
+export function lookupOmpContextWindow(modelName, models = []) {
+  const base = String(modelName || '').trim().replace(OMP_THINKING_SUFFIX_RE, '').toLowerCase();
+  if (!base || !Array.isArray(models) || !models.length) return null;
+  const valid = (m) => typeof m?.contextWindow === 'number' && Number.isFinite(m.contextWindow) && m.contextWindow > 0;
+  const exact = models.find((m) => valid(m) && String(m.selector || '').toLowerCase() === base);
+  if (exact) return exact.contextWindow;
+  const byId = models.find((m) => valid(m) && String(m.id || '').toLowerCase() === base);
+  if (byId) return byId.contextWindow;
+  let suffixHit = null;
+  for (const m of models) {
+    if (!valid(m)) continue;
+    const sel = String(m.selector || '').toLowerCase();
+    const id = String(m.id || '').toLowerCase();
+    if ((sel && sel.endsWith('/' + base)) || (id && base.endsWith('/' + id))) {
+      if (!suffixHit || id.length > String(suffixHit.id || '').length) suffixHit = m;
+    }
+  }
+  return suffixHit ? suffixHit.contextWindow : null;
+}
+
+function inferClaudeContextWindow(modelName) {
+  const s = String(modelName || '').toLowerCase();
+  if (/\b1m\b|\[1m\]/.test(s)) return 1_000_000;
+  return 200_000;
+}
+
+async function resolveAskModelInfo() {
+  const cfg = normalizedSettings();
+  const pref = effectiveBackendPreference(process.env);
+  let backend = null;
+  try { backend = resolveBackend(pref, process.env); } catch { backend = null; }
+  if (backend === 'omp') {
+    let roles = {};
+    let models = [];
+    try {
+      const cat = await getOmpCatalog();
+      if (cat?.roles && typeof cat.roles === 'object') roles = cat.roles;
+      if (Array.isArray(cat?.models)) models = cat.models;
+    } catch { /* 降级 */ }
+    const { model } = resolveOmpModelArgs(cfg.omp.askModel, cfg.omp.thinking, roles);
+    const win = lookupOmpContextWindow(model, models);
+    return { backend: 'omp', model, contextWindow: win || 200_000, contextWindowKnown: Boolean(win), showThinking: cfg.showThinking };
+  }
+  if (backend === 'claude') {
+    const model = cfg.claude.model || CLAUDE_MODEL;
+    return { backend: 'claude', model, contextWindow: inferClaudeContextWindow(model), contextWindowKnown: true, showThinking: cfg.showThinking };
+  }
+  return { backend: null, model: '', contextWindow: 200_000, contextWindowKnown: false, showThinking: cfg.showThinking };
+}
+
+export function extractUsage(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const num = (...vals) => {
+    for (const v of vals) {
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return v;
+    }
+    return null;
+  };
+  const input = num(raw.input, raw.input_tokens, raw.inputTokens, raw.prompt_tokens, raw.promptTokens);
+  const output = num(raw.output, raw.output_tokens, raw.outputTokens, raw.completion_tokens, raw.completionTokens);
+  const cacheRead = num(
+    raw.cacheRead,
+    raw.cache_read_input_tokens,
+    raw.cacheReadInputTokens,
+    raw.cache_read,
+    raw.prompt_tokens_details?.cached_tokens,
+  );
+  const cacheWrite = num(
+    raw.cacheWrite,
+    raw.cache_creation_input_tokens,
+    raw.cacheCreationInputTokens,
+    raw.cache_write,
+  );
+  const total = num(raw.totalTokens, raw.total_tokens, raw.total);
+  const contextWindow = num(raw.contextWindow, raw.context_window);
+  if (input == null && output == null && cacheRead == null && cacheWrite == null && total == null) return null;
+  const i = input ?? 0;
+  const cr = cacheRead ?? 0;
+  const cw = cacheWrite ?? 0;
+  const o = output ?? 0;
+  const sum = i + cr + cw + o;
+  const contextTokens = sum > 0 ? sum : (total ?? 0);
+  if (contextTokens <= 0 && !o) return null;
+  return {
+    input: i,
+    cacheRead: cr,
+    cacheWrite: cw,
+    output: o,
+    contextTokens,
+    ...(contextWindow && contextWindow > 0 ? { contextWindow } : {}),
+  };
+}
+
+function mergeUsage(prev, next) {
+  if (!prev) return next;
+  if (!next) return prev;
+  const input = next.input > 0 ? next.input : prev.input;
+  const cacheRead = next.cacheRead > 0 ? next.cacheRead : prev.cacheRead;
+  const cacheWrite = next.cacheWrite > 0 ? next.cacheWrite : prev.cacheWrite;
+  const output = next.output > 0 ? Math.max(prev.output, next.output) : prev.output;
+  const sum = input + cacheRead + cacheWrite + output;
+  const contextTokens = sum > 0 ? sum : Math.max(prev.contextTokens || 0, next.contextTokens || 0);
+  const contextWindow = next.contextWindow || prev.contextWindow;
+  return {
+    input,
+    cacheRead,
+    cacheWrite,
+    output,
+    contextTokens,
+    ...(contextWindow ? { contextWindow } : {}),
+  };
+}
+
+function extractClaudeModelUsage(modelUsage) {
+  if (!modelUsage || typeof modelUsage !== 'object') return null;
+  let best = null;
+  for (const entry of Object.values(modelUsage)) {
+    const u = extractUsage(entry);
+    if (u && (!best || u.contextTokens > best.contextTokens)) best = u;
+  }
+  return best;
+}
+
 function extractAssistantText(message) {
   if (!message || typeof message !== 'object') return '';
   if (typeof message.content === 'string') return message.content;
@@ -946,7 +1098,24 @@ function extractAssistantText(message) {
     .join('');
 }
 
-function startOmpAgent({ prompt, cwd, slot = 'ask', tools = 'learn', onDelta = () => {}, onStatus = () => {} }) {
+function extractAssistantThinking(message) {
+  if (!message || typeof message !== 'object' || !Array.isArray(message.content)) return '';
+  return message.content
+    .filter((c) => c && (c.type === 'thinking' || c.type === 'reasoning') && typeof (c.thinking ?? c.text) === 'string')
+    .map((c) => c.thinking ?? c.text)
+    .join('\n');
+}
+
+function toolMeta(name, input) {
+  const i = input ?? {};
+  const tool = String(name ?? '').trim();
+  const label = toolStatus(tool, i);
+  const raw = String(i.file_path ?? i.path ?? i.filePath ?? i.url ?? i.query ?? i.q ?? i.pattern ?? i.target ?? '').trim();
+  const detail = raw.length > 120 ? raw.slice(0, 120) + '…' : raw;
+  return { name: tool || 'tool', label, ...(detail ? { detail } : {}) };
+}
+
+function startOmpAgent({ prompt, cwd, slot = 'ask', tools = 'learn', onMeta = () => {}, onDelta = () => {}, onThinking = () => {}, onUsage = () => {}, onStatus = () => {}, onToolEnd = () => {} }) {
   const cfg = normalizedSettings();
   const ompTools = OMP_TOOLS[tools];
   const wide = Boolean(ompTools && cfg.readAnywhere === true);
@@ -956,6 +1125,7 @@ function startOmpAgent({ prompt, cwd, slot = 'ask', tools = 'learn', onDelta = (
 
   let text = '';
   let finalAssistantText = '';
+  let lastUsage = null;
   let streamError = '';
   let stderr = '';
   let child = null;
@@ -969,10 +1139,12 @@ function startOmpAgent({ prompt, cwd, slot = 'ask', tools = 'learn', onDelta = (
 
   (async () => {
     let roles = {};
+    let catalogModels = Array.isArray(ompCatalogCache?.data?.models) ? ompCatalogCache.data.models : [];
     if (String(modelSpec || '').trim().startsWith('@')) {
       try {
         const cat = await getOmpCatalog();
         if (cat?.roles && typeof cat.roles === 'object') roles = cat.roles;
+        if (Array.isArray(cat?.models)) catalogModels = cat.models;
       } catch { /* 降级使用 OMP 默认模型 */ }
     }
     if (cancelled || over) {
@@ -981,97 +1153,138 @@ function startOmpAgent({ prompt, cwd, slot = 'ask', tools = 'learn', onDelta = (
     }
 
     const { args: modelArgs, model: resolvedModel } = resolveOmpModelArgs(modelSpec, thinkingOverride, roles);
+    const contextWindow = lookupOmpContextWindow(resolvedModel, catalogModels) || 200_000;
+    if (!over) onMeta({ backend: 'omp', model: resolvedModel, contextWindow });
     const sysPrompt = SYSTEM + (ompTools && !wide ? NARROW : '');
-    const env = { ...process.env };
-    for (const k of SESSION_ENV) delete env[k];
-    delete env.VIBE_LEARNING_GUARD_CONFIG;
-
-    const cliArgs = ['-p', '--mode', 'json', '--no-session', '--no-context-files', '--no-skills', '--no-rules', '--no-lsp', '--no-title', '--auto-approve'];
-    if (ompTools) {
-      cliArgs.push('--no-tools', '--tools', ompTools.list.join(','), '--trusted-extension', OMP_GUARD_PATH);
-      for (const d of extraDirs) cliArgs.push('--add-dir', d);
-      env.VIBE_LEARNING_GUARD_CONFIG = JSON.stringify({
-        cwd,
-        filesDir: path.join(cwd, 'files'),
-        sourceDirs: extraDirs,
-        readAnywhere: wide,
-        allowWrite: ompTools.allowWrite,
-        allowWeb: ompTools.allowWeb,
-        allowedTools: ompTools.list,
-      });
-    } else {
-      cliArgs.push('--no-tools', '--no-extensions');
-    }
-    cliArgs.push(...modelArgs, '--system-prompt', sysPrompt);
-
-    try {
-      child = spawnOmp(cliArgs, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
-    } catch (e) {
-      settleExit();
-      finish({ error: e.code === 'ENOENT' ? 'no_cli' : 'upstream_error', message: e.message, text: '' });
-      return;
-    }
-    if (cancelled) {
-      killProcessTree(child);
-    }
-
     let exitCode = null;
-    const childClosed = new Promise((resolve) => {
-      child.on('error', (e) => {
-        finish({ error: e.code === 'ENOENT' ? 'no_cli' : 'upstream_error', message: e.message, text });
-        resolve();
-      });
-      child.on('close', (code) => {
-        exitCode = code;
-        resolve();
-      });
-    });
+    for (let attempt = 0; ; attempt++) {
+      const useGuard = Boolean(ompTools) && !ompGuardBlocked && attempt === 0;
+      const env = { ...process.env };
+      for (const k of SESSION_ENV) delete env[k];
+      delete env.VIBE_LEARNING_GUARD_CONFIG;
+      stderr = '';
 
-    child.stdin.on('error', () => {});
-    child.stdin.end(prompt);
-    child.stderr.on('data', (b) => { stderr = (stderr + b).slice(-4000); });
-
-    const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
-    const rlClosed = new Promise((resolve) => rl.on('close', resolve));
-    rl.on('line', (line) => {
-      let o;
-      try { o = JSON.parse(line); } catch { return; }
-      if (o.type === 'message_update' && o.assistantMessageEvent?.type === 'text_delta' && typeof o.assistantMessageEvent.delta === 'string') {
-        text += o.assistantMessageEvent.delta;
-        if (!over) onDelta(o.assistantMessageEvent.delta);
-      } else if (o.type === 'message_update' && o.assistantMessageEvent?.type === 'error') {
-        const msg = o.assistantMessageEvent.error?.errorMessage || o.assistantMessageEvent.reason || 'error';
-        streamError = String(msg);
-      } else if (o.type === 'tool_execution_start') {
-        text = '';
-        if (!over) onStatus(toolStatus(o.toolName, o.args));
-      } else if (o.type === 'message_end' && o.message?.role === 'assistant') {
-        if (o.message.stopReason === 'error' || o.message.errorMessage) {
-          streamError = String(o.message.errorMessage || o.message.stopReason || 'error');
-        } else {
-          const msgText = extractAssistantText(o.message);
-          if (msgText) finalAssistantText = msgText;
+      const cliArgs = ['-p', '--mode', 'json', '--no-session', '--no-context-files', '--no-skills', '--no-rules', '--no-lsp', '--no-title', '--auto-approve'];
+      if (ompTools) {
+        cliArgs.push('--no-tools', '--tools', ompTools.list.join(','));
+        if (useGuard) cliArgs.push('--trusted-extension', OMP_GUARD_PATH);
+        for (const d of extraDirs) cliArgs.push('--add-dir', d);
+        if (useGuard) {
+          env.VIBE_LEARNING_GUARD_CONFIG = JSON.stringify({
+            cwd,
+            filesDir: path.join(cwd, 'files'),
+            sourceDirs: extraDirs,
+            readAnywhere: wide,
+            allowWrite: ompTools.allowWrite,
+            allowWeb: ompTools.allowWeb,
+            allowedTools: ompTools.list,
+          });
         }
-      } else if (o.type === 'agent_end' && Array.isArray(o.messages)) {
-        for (let i = o.messages.length - 1; i >= 0; i--) {
-          const m = o.messages[i];
-          if (m?.role !== 'assistant') continue;
-          if (m.stopReason === 'error' || m.errorMessage) {
-            streamError = String(m.errorMessage || m.stopReason || 'error');
+      } else {
+        cliArgs.push('--no-tools', '--no-extensions');
+      }
+      cliArgs.push(...modelArgs, '--system-prompt', sysPrompt);
+
+      try {
+        child = spawnOmp(cliArgs, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+      } catch (e) {
+        settleExit();
+        finish({ error: e.code === 'ENOENT' ? 'no_cli' : 'upstream_error', message: e.message, text: '' });
+        return;
+      }
+      if (cancelled) {
+        killProcessTree(child);
+      }
+
+      exitCode = null;
+      const childClosed = new Promise((resolve) => {
+        child.on('error', (e) => {
+          finish({ error: e.code === 'ENOENT' ? 'no_cli' : 'upstream_error', message: e.message, text });
+          resolve();
+        });
+        child.on('close', (code) => {
+          exitCode = code;
+          resolve();
+        });
+      });
+
+      child.stdin.on('error', () => {});
+      child.stdin.end(prompt);
+      child.stderr.on('data', (b) => { stderr = (stderr + b).slice(-4000); });
+
+      const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
+      const rlClosed = new Promise((resolve) => rl.on('close', resolve));
+      let turnSawThinkingDelta = false;
+      rl.on('line', (line) => {
+        let o;
+        try { o = JSON.parse(line); } catch { return; }
+        const emitUsage = (rawU) => {
+          const u = extractUsage(rawU);
+          if (!u) return;
+          lastUsage = u;
+          if (!over) onUsage(u);
+        };
+        if (o.type === 'message_update') {
+          const ev = o.assistantMessageEvent;
+          if (ev?.type === 'text_delta' && typeof ev.delta === 'string') {
+            text += ev.delta;
+            if (!over) onDelta(ev.delta);
+          } else if (ev?.type === 'thinking_delta' && typeof ev.delta === 'string') {
+            turnSawThinkingDelta = true;
+            if (!over) onThinking(ev.delta);
+          } else if (ev?.type === 'error') {
+            const msg = ev.error?.errorMessage || ev.reason || 'error';
+            streamError = String(msg);
+          }
+          if (o.message?.usage || ev?.message?.usage) emitUsage(o.message?.usage || ev?.message?.usage);
+        } else if (o.type === 'tool_execution_start') {
+          text = '';
+          turnSawThinkingDelta = false;
+          const info = toolMeta(o.toolName, o.args);
+          if (!over) onStatus(info.label, info);
+        } else if (o.type === 'tool_execution_end') {
+          if (!over) onToolEnd({ name: String(o.toolName || ''), isError: Boolean(o.isError) });
+        } else if (o.type === 'message_end' && o.message?.role === 'assistant') {
+          if (!turnSawThinkingDelta) {
+            const th = extractAssistantThinking(o.message);
+            if (th && !over) onThinking(th);
+          }
+          turnSawThinkingDelta = false;
+          if (o.message.usage) emitUsage(o.message.usage);
+          if (o.message.stopReason === 'error' || o.message.errorMessage) {
+            streamError = String(o.message.errorMessage || o.message.stopReason || 'error');
           } else {
-            const msgText = extractAssistantText(m);
+            const msgText = extractAssistantText(o.message);
             if (msgText) finalAssistantText = msgText;
           }
-          break;
+        } else if (o.type === 'agent_end' && Array.isArray(o.messages)) {
+          for (let i = o.messages.length - 1; i >= 0; i--) {
+            const m = o.messages[i];
+            if (m?.role !== 'assistant') continue;
+            if (m.usage) emitUsage(m.usage);
+            if (m.stopReason === 'error' || m.errorMessage) {
+              streamError = String(m.errorMessage || m.stopReason || 'error');
+            } else {
+              const msgText = extractAssistantText(m);
+              if (msgText) finalAssistantText = msgText;
+            }
+            break;
+          }
         }
-      }
-    });
+      });
 
-    await Promise.all([rlClosed, childClosed]);
+      await Promise.all([rlClosed, childClosed]);
+      if (useGuard && exitCode && !text && stderr.includes(OMP_GUARD_REJECTED)) {
+        ompGuardBlocked = true;
+        console.error(new Date().toISOString(), 'omp -p：这个版本的 omp 不让 --no-tools 带 --trusted-extension，omp-guard 不加载，只靠 --tools 白名单');
+        continue;
+      }
+      break;
+    }
     settleExit();
     if (over) return;
     if (streamError) {
-      finish({ error: errorCode(streamError), message: streamError.slice(0, 400), text: text || finalAssistantText });
+      finish({ error: errorCode(streamError), message: streamError.slice(0, 400), text: text || finalAssistantText, ...(lastUsage ? { usage: lastUsage } : {}) });
       return;
     }
     const outText = text || finalAssistantText;
@@ -1081,7 +1294,8 @@ function startOmpAgent({ prompt, cwd, slot = 'ask', tools = 'learn', onDelta = (
       return;
     }
     if (stderr.trim() && !outText) console.error(new Date().toISOString(), 'omp -p：', stderr.trim().slice(-800));
-    finish(outText ? { text: outText, model: resolvedModel } : { error: errorCode(stderr), message: stderr.trim().slice(-400), text: '' });
+    const effectiveWin = lastUsage?.contextWindow || contextWindow;
+    finish(outText ? { text: outText, model: resolvedModel, contextWindow: effectiveWin, ...(lastUsage ? { usage: lastUsage } : {}) } : { error: errorCode(stderr), message: stderr.trim().slice(-400), text: '' });
   })();
 
   return {
@@ -1095,7 +1309,7 @@ function startOmpAgent({ prompt, cwd, slot = 'ask', tools = 'learn', onDelta = (
   };
 }
 
-function startClaudeAgent({ prompt, cwd, tools, onDelta = () => {}, onStatus = () => {} }) {
+function startClaudeAgent({ prompt, cwd, tools, onMeta = () => {}, onDelta = () => {}, onThinking = () => {}, onUsage = () => {}, onStatus = () => {}, onToolEnd = () => {} }) {
   const cfg = normalizedSettings();
   const env = claudeEnvironment(process.env);
   for (const k of SESSION_ENV) delete env[k];
@@ -1107,6 +1321,7 @@ function startClaudeAgent({ prompt, cwd, tools, onDelta = () => {}, onStatus = (
     : [...(allowedList ? ['--allowedTools', allowedList] : []), ...sourceDirs(cwd).flatMap((d) => ['--add-dir', d]), '--permission-mode', 'dontAsk'];
   const claudeModel = cfg.claude.model || CLAUDE_MODEL;
   const claudeEffort = cfg.claude.effort || CLAUDE_EFFORT;
+  let contextWindow = inferClaudeContextWindow(claudeModel);
   let child;
   try {
     child = spawnClaude([
@@ -1124,12 +1339,15 @@ function startClaudeAgent({ prompt, cwd, tools, onDelta = () => {}, onStatus = (
   }
   let text = '';
   let stderr = '';
+  let turnUsage = null;
+  let lastUsage = null;
   let settle;
   const done = new Promise((r) => { settle = r; });
   let settleExit;
   const exited = new Promise((r) => { settleExit = r; });
   let over = false;
   const finish = (o) => { if (!over) { over = true; settle(o); } };
+  onMeta({ backend: 'claude', model: claudeModel, contextWindow });
   child.on('error', (e) => {
     settleExit();
     finish({ error: e.code === 'ENOENT' ? 'no_cli' : 'upstream_error', message: e.message, text });
@@ -1140,25 +1358,69 @@ function startClaudeAgent({ prompt, cwd, tools, onDelta = () => {}, onStatus = (
   readline.createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
     let o;
     try { o = JSON.parse(line); } catch { return; }
-    if (o.type === 'stream_event' && o.event?.type === 'content_block_delta' && o.event.delta?.type === 'text_delta') {
-      text += o.event.delta.text;
-      if (!over) onDelta(o.event.delta.text);
-    } else if (o.type === 'assistant' && Array.isArray(o.message?.content)) {
+    if (o.type === 'stream_event') {
+      const ev = o.event;
+      if (ev?.type === 'message_start' && ev.message?.usage) {
+        const u = extractUsage(ev.message.usage);
+        if (u) {
+          turnUsage = u;
+          lastUsage = u;
+          if (!over) onUsage(u);
+        }
+      } else if (ev?.type === 'content_block_delta') {
+        if (ev.delta?.type === 'text_delta' && typeof ev.delta.text === 'string') {
+          text += ev.delta.text;
+          if (!over) onDelta(ev.delta.text);
+        } else if (ev.delta?.type === 'thinking_delta' && typeof ev.delta.thinking === 'string') {
+          if (!over) onThinking(ev.delta.thinking);
+        }
+      } else if (ev?.type === 'message_delta' && ev.usage) {
+        const u = extractUsage(ev.usage);
+        if (u) {
+          turnUsage = mergeUsage(turnUsage, u);
+          lastUsage = turnUsage;
+          if (!over) onUsage(turnUsage);
+        }
+      }
+    } else if (o.type === 'assistant') {
+      if (o.message?.usage) {
+        const u = extractUsage(o.message.usage);
+        if (u) {
+          turnUsage = mergeUsage(turnUsage, u);
+          lastUsage = turnUsage;
+          if (!over) onUsage(turnUsage);
+        }
+      }
+      if (Array.isArray(o.message?.content)) {
+        for (const c of o.message.content) {
+          if (c?.type !== 'tool_use') continue;
+          text = '';
+          const info = toolMeta(c.name, c.input);
+          if (!over) onStatus(info.label, info);
+        }
+      }
+    } else if (o.type === 'user' && Array.isArray(o.message?.content)) {
       for (const c of o.message.content) {
-        if (c?.type !== 'tool_use') continue;
-        text = '';
-        if (!over) onStatus(toolStatus(c.name, c.input));
+        if (c?.type === 'tool_result' && !over) onToolEnd({ name: '', isError: Boolean(c.is_error) });
       }
     } else if (o.type === 'result') {
-      if (o.is_error || o.subtype !== 'success') finish({ error: errorCode(o.result ?? o.subtype), message: String(o.result ?? o.subtype ?? '').slice(0, 400), text });
-      else finish({ text: typeof o.result === 'string' && o.result ? o.result : text, model: claudeModel });
+      const mu = extractClaudeModelUsage(o.modelUsage);
+      const ru = extractUsage(o.usage);
+      if (mu?.contextWindow) contextWindow = mu.contextWindow;
+      const finalU = mergeUsage(lastUsage, ru || mu);
+      if (finalU) {
+        lastUsage = finalU;
+        if (!over) onUsage({ ...finalU, contextWindow });
+      }
+      if (o.is_error || o.subtype !== 'success') finish({ error: errorCode(o.result ?? o.subtype), message: String(o.result ?? o.subtype ?? '').slice(0, 400), text, ...(lastUsage ? { usage: lastUsage } : {}) });
+      else finish({ text: typeof o.result === 'string' && o.result ? o.result : text, model: claudeModel, contextWindow, ...(lastUsage ? { usage: lastUsage } : {}) });
     }
   });
   child.on('close', () => {
     settleExit();
     if (over) return;
     if (stderr.trim()) console.error(new Date().toISOString(), 'claude -p：', stderr.trim().slice(-800));
-    finish(text ? { text, model: claudeModel } : { error: errorCode(stderr), message: stderr.trim().slice(-400), text });
+    finish(text ? { text, model: claudeModel, contextWindow, ...(lastUsage ? { usage: lastUsage } : {}) } : { error: errorCode(stderr), message: stderr.trim().slice(-400), text });
   });
   return {
     done,
